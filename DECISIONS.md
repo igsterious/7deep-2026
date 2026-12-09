@@ -59,7 +59,7 @@ imitating cries. Documented, not hidden.
 ---
 
 ## D3 — Primary task: age band, not cry reason
-**DECIDED** · 2026-12-09
+**SUPERSEDED by D13** · 2026-12-09
 
 5 classes: 0-4 wk 37.0 % · 2-6 mo 30.1 % · 7 mo-2 yr 19.4 % · 4-8 wk 9.6 % · 2 yr+ 3.8 %.
 
@@ -79,7 +79,7 @@ negative results — still complete, but weaker. Checked first, cheaply.
 ---
 
 ## D4 — Second task: cry reason, as the honest negative
-**DECIDED** · 2026-12-09
+**SUPERSEDED by D13** · 2026-12-09
 
 Same architecture, same audio, same split, 9-class reason label.
 
@@ -182,6 +182,49 @@ Must run end to end on the local T550. Colab Pro (A100) for conversion (needs
 `ffmpeg`) and fine-tuning. Code lives here and is cloned into Colab; notebooks stay thin.
 
 **Why.** A dead Colab session must never take the project with it.
+
+---
+
+## D13 — Cry reason is the headline task; age is the contrast (supersedes D3, D4)
+**DECIDED** · 2026-12-09 · Igor
+
+Three tasks over identical audio, identical model, identical split:
+
+| task | classes | n | majority baseline | role |
+|---|---|---|---|---|
+| **cry reason** | 8 (9 minus `dk`) | 932 | 79.6 % | headline |
+| age band | 5 | 1,126 | 37.0 % | contrast |
+| gender | 2 | 1,126 | 61.1 % | leakage control |
+
+**Why reason leads.** It is what the corpus was built for and what an audience
+actually wants to know. Igor is right that messy is welcome — the assignment says so
+in as many words. My earlier ordering put age first to guarantee something worked;
+that is a safer project but a duller one, and it buries the interesting question.
+
+**Why age stays.** It is what turns a weak result into a measurement. Identical
+audio and architecture, two labels of different reliability: if age is predictable
+and reason is not, the ceiling is **label quality, not model capacity**. Without
+the contrast, a poor reason score is just a poor score.
+
+**Thesis.** You mostly cannot tell why a baby is crying from the sound — and the
+contrast with age shows the limit is in the labels, not the model.
+
+**One precision on "messy is fine".** Messy is fine; *underpowered* is a different
+problem. Five reason classes have under 30 examples spread over 411 contributors,
+so under grouped k-fold a fold may hold two or three of them. The fix is honest
+reporting — per-class support beside every per-class F1, and no claim a class with
+12 examples cannot support — not cleaning the data.
+
+**`dk` excluded from the headline task.** "Don't know" is the absence of a label,
+not a cry type; training a classifier to predict it models parent behaviour, not
+acoustics. The 9-class number is reported as a secondary row, and the fact that
+**17.2 % of labels are explicit non-answers** is itself a finding about label
+quality. Overrule this if you want 9 classes as the headline — both numbers cost
+the same.
+
+**Defence.** *Why not just use the cleaned 5-class version?* It merges cold/hot
+into discomfort and drops lonely and scared without measuring the effect, and it
+discards the age and gender metadata the contrast and the control depend on.
 
 ---
 
