@@ -1,271 +1,190 @@
 # Decision log
 
-Every design decision in this project, with the reason, the alternatives that were
-rejected, and the form of the defence. Append-only: when a decision changes, add a
-new entry that supersedes the old one rather than editing history.
+One entry per design decision: what, why, and the question an examiner would ask.
+Append-only — when a decision changes, add an entry that supersedes it.
 
-**Why this file exists.** The assignment makes the student responsible for the
-correctness of the solution and requires that they can defend the design and the
-implementation. Decisions made in conversation evaporate; decisions written down
-with their reasons survive to the 14th. This file is also the raw material for the
-report's justification sections and for the defence questions — it is not overhead,
-it is the first draft of two deliverables.
+Before the defence: answer each **Defence** line out loud without looking.
+Anything you can't answer is a gap worth closing.
 
-**How to use it before the defence.** Read the *Defence* line of each entry out
-loud and answer it without looking. Anything you cannot answer is a gap to close
-while there is still time.
-
-Status key: **DECIDED** · **PROVISIONAL** (working assumption, revisit) · **OPEN** (not yet decided)
+**DECIDED** · **PROVISIONAL** (revisit) · **OPEN** (not yet decided)
 
 ---
 
-## D0 — Working method: nothing goes in that cannot be defended
-**Status:** DECIDED · 2026-12-09 · Igor
+## D0 — Nothing goes in that can't be defended
+**DECIDED** · 2026-12-09 · Igor
 
-**Decision.** Every step is documented with its reason as it is taken. Code is
-written to be read: explicit names, no dense idioms, comments that say *why* rather
-than *what*, tensor shapes written next to the operations that change them. One
-idea per commit, with the reason in the commit message.
+Code written to be read: explicit names, comments saying *why*, tensor shapes next
+to the operations that change them. One idea per commit.
 
-**Why.** The binding constraint on this project is not compute and not typing
-speed — it is how long it takes to own the work well enough to defend it. The
-assignment says so explicitly, and the defence is where a project assembled quickly
-comes apart: not in the repository, which will look fine, but in the first question
-about why the split is grouped or what the loss is comparing.
-
-**Consequence accepted.** Fewer things get built, and each one is understood. That
-is the intended trade, not a compromise.
+**Why.** The binding constraint is not compute or typing speed but how long it takes
+to own the work. Fewer things built, each understood — that's the intended trade.
 
 ---
 
-## D1 — Dataset: the donateacry corpus
-**Status:** DECIDED · 2026-12-09 · Igor
+## D1 — Dataset: donateacry corpus
+**DECIDED** · 2026-12-09 · Igor
 
-**Decision.** Infant cry audio from the Donate-a-cry campaign,
-<https://github.com/gveres/donateacry-corpus>. 1,126 well-formed clips from 411 app
-instances, ODbL licence.
+<https://github.com/gveres/donateacry-corpus> — 1,126 well-formed clips, 411 app
+instances, ODbL.
 
-**Why.** It carries five of the practical data problems the assignment names, in a
-164 MB repository: severe class imbalance, self-reported and therefore noisy labels,
-a grouping unit that creates real leakage, device heterogeneity across two upload
-platforms, and very little data. Audio is also a modality nobody else in the room is
-using — the two peer projects presented so far were both downloaded-image
-classification, which the assignment names as not sufficient on its own.
+**Why.** Five of the practical data problems the assignment names, in 164 MB: class
+imbalance, self-reported labels, a grouping unit that leaks, device heterogeneity,
+very little data. Audio is also a modality nobody else in the room is using.
 
-**Rejected.** WMT24 en->cs translation quality (dropped on Igor's instruction: he does
-not want to present translation work). KonIQ-10k image quality (good, but images
-again, and no grouping unit). DCASE machine sound (strong, but 300-400 MB per machine
-type and a harder unsupervised framing). Open Power System Data (last release 2020 —
-a weak answer to "why this dataset").
+**Rejected.** WMT24 translation quality (Igor: no translation topics). KonIQ-10k
+(images again, no grouping unit). DCASE (300-400 MB/machine, harder framing).
+Open Power System Data (last release 2020).
 
-**Defence.** *Why this dataset rather than a standard benchmark?* Because the
-assignment asks for data with problems from practice and names exactly the five this
-corpus has, and because a clean benchmark would have made the leakage experiment —
-the central result — impossible.
+**Defence.** *Why not a standard benchmark?* A clean benchmark makes the leakage
+experiment — the central result — impossible.
 
 **Evidence.** `python -I scripts/00_inspect_corpus.py data`
 
 ---
 
-## D2 — Start from the raw upload buckets, not the "cleaned" subset
-**Status:** DECIDED · 2026-12-09
+## D2 — Start from the raw buckets, not the "cleaned" subset
+**DECIDED** · 2026-12-09
 
-**Decision.** Use `donateacry-android-upload-bucket` and
-`donateacry-ios-upload-bucket` (1,126 clips) as the source of truth. The KTH
-`donateacry_corpus_cleaned_and_updated_data` subset (457 WAVs) is kept for reference
-and for comparison with published work, but is not the basis of the study.
+Source of truth is the two upload buckets (1,126 clips). The KTH cleaned subset
+(457 WAVs) is kept only for comparison with published work.
 
-**Why.** The cleaned subset embeds three decisions that someone else made and that
-we would then have to defend as if they were ours: it dropped four of the nine reason
-classes, merged cold/hot into discomfort, and resampled everything to 8 kHz. It also
-discards the age and gender metadata by reorganising files into class folders. Taking
-the raw buckets keeps every decision ours, and it is 2.5x more data.
+**Why.** The cleaned subset embeds three decisions we'd have to defend as ours:
+it dropped four of nine reason classes, merged cold/hot into discomfort, resampled
+to 8 kHz — and reorganising into class folders discards the age and gender
+metadata the study depends on. Raw is 2.5x the data and every choice stays ours.
 
-**Cost accepted.** The raw buckets contain material the KTH group removed by hand —
-white noise, babies chattering, adults imitating cries. We inherit that noise. It is
-documented rather than hidden, and it is part of why the task is hard.
-
-**Defence.** *Why not use the cleaned version everyone else uses?* Because its
-cleaning decisions are undocumented in effect size, and because it throws away the
-two label sets the study depends on.
+**Cost.** We inherit the junk KTH removed by hand: white noise, chatter, adults
+imitating cries. Documented, not hidden.
 
 ---
 
-## D3 — Primary task: infant age band, not cry reason
-**Status:** DECIDED · 2026-12-09
+## D3 — Primary task: age band, not cry reason
+**DECIDED** · 2026-12-09
 
-**Decision.** The main supervised task is 5-class age band
-(0-4 weeks 37.0 % · 2-6 months 30.1 % · 7 months-2 years 19.4 % · 4-8 weeks 9.6 % ·
-over 2 years 3.8 %).
+5 classes: 0-4 wk 37.0 % · 2-6 mo 30.1 % · 7 mo-2 yr 19.4 % · 4-8 wk 9.6 % · 2 yr+ 3.8 %.
 
-**Why.** Three reasons, in order of weight:
-1. **The label is a fact the parent knows**, not a guess. Cry reason is the parent's
-   *suspicion* about why the baby cried — the corpus README calls it the "suspected
-   reason" — and there is no ground truth behind it.
-2. **There is a physical mechanism to learn.** The vocal tract and larynx grow
-   substantially over the first two years, so fundamental frequency and formant
-   structure genuinely change with age. A model has something real to find.
-3. **The class balance is survivable.** A majority-class baseline scores 37.0 % on
-   age against 65.9 % on reason.
+**Why.** The parent *knows* the age; the reason is their guess (the README calls it
+the "suspected reason"). The vocal tract grows over the first two years, so there is
+a real acoustic mechanism to learn. Majority baseline 37.0 % on age vs 65.9 % on reason.
 
-**Rejected.** 5-way cry-reason classification on the cleaned subset — the version
-that exists on Kaggle in dozens of copies. 457 clips, one class with 8 examples, and
-a majority baseline of 83.6 %. Nothing beats that meaningfully and the week produces
-no movement.
+**Rejected.** 5-way reason on the cleaned subset — the Kaggle version. 457 clips,
+8 examples in one class, 83.6 % majority baseline, nothing moves all week.
 
-**Defence.** *Isn't age a strange thing to predict from a cry?* It is the variable
-in this corpus with a known physical mechanism and a reliable label, and the study is
-about what this data can and cannot support — which is why reason is still in it, as
-D4.
+**Defence.** *Isn't age odd to predict from a cry?* It's the one variable here with
+a known physical mechanism and a reliable label.
 
-**Risk, stated in advance.** If age does not clear a baby-grouped baseline either,
-the project becomes entirely negative results. That is still a complete project under
-this assignment ("Neúspěšný experiment není neúspěšný projekt"), but it is a weaker
-one. The check is cheap and comes first.
+**Risk.** If age also fails to clear the grouped baseline, the project is all
+negative results — still complete, but weaker. Checked first, cheaply.
 
 ---
 
-## D4 — Second task: cry reason, as the honest negative result
-**Status:** DECIDED · 2026-12-09
+## D4 — Second task: cry reason, as the honest negative
+**DECIDED** · 2026-12-09
 
-**Decision.** Train the identical architecture, on the identical audio, with the
-identical split, on the 9-class reason label. Report it as a result, not as a
-failure.
+Same architecture, same audio, same split, 9-class reason label.
 
-**Why.** It converts the dataset's biggest weakness into the study's argument. Two
-tasks over the same audio differ only in the *reliability of the label*; comparing
-them isolates label quality from model capacity. This is a hypothesis with fair
-conditions, which is exactly what the assignment asks a targeted experiment to be.
+**Why.** Two tasks over identical audio differing only in *label reliability*
+isolates label quality from model capacity.
 
-**Hypothesis.** Age will clear its grouped majority baseline by a margin that reason
-does not, because the reason label carries no ground truth.
+**Hypothesis.** Age clears its grouped baseline by a margin reason does not.
 
-**Defence.** *Your reason model barely beats the baseline — isn't that a failed
-experiment?* No: it is the measurement the second task exists to make, and it was
-predicted in advance.
+**Defence.** *Isn't that a failed experiment?* It's the measurement the second task
+exists to make, predicted in advance.
 
 ---
 
-## D5 — Control task: gender, as a built-in leakage detector
-**Status:** DECIDED · 2026-12-09
+## D5 — Control task: gender, as a leakage detector
+**DECIDED** · 2026-12-09
 
-**Decision.** Train the same pipeline to predict the infant's gender, and treat a
-good score as a **bug report**, not a result.
+Train the same pipeline on gender; treat a good score as a **bug report**.
 
-**Why.** Infants have no pre-pubertal vocal dimorphism, so cry acoustics should carry
-essentially no gender information. A correctly grouped pipeline should therefore sit
-near the majority baseline. If it does not, the pipeline is leaking — almost
-certainly by letting a model recognise individual babies or recording conditions
-rather than anything about the cry.
+**Why.** Infants have no pre-pubertal vocal dimorphism, so a correct pipeline should
+sit near the majority baseline. If it doesn't, something is leaking — most likely the
+model recognising individual babies rather than cries.
 
-This gives the project a falsifiable check on its own correctness, which is rarer in
-student work than a good accuracy number and much harder to argue with.
+**Defence.** *How do you know your pipeline isn't leaking?* The task that should be
+unlearnable is unlearnable under the grouped split, and becomes learnable under the
+random split.
 
-**Defence.** *How do you know your pipeline isn't leaking?* Because the control task
-that should be unlearnable is unlearnable under the grouped split — and becomes
-learnable under the random split, which is the measurement in D7.
-
-**Caveat to state honestly.** Gender is self-reported and the corpus is 61 % male, so
-the control is suggestive rather than conclusive; it is a smoke alarm, not a proof.
+**Caveat.** Gender is self-reported and the corpus is 61 % male — a smoke alarm,
+not a proof.
 
 ---
 
-## D6 — Split unit: the app-instance UUID, with grouped k-fold
-**Status:** DECIDED · 2026-12-09
+## D6 — Split on app-instance UUID, grouped k-fold
+**DECIDED** · 2026-12-09
 
-**Decision.** Split on the app-instance UUID so that no contributor appears on both
-sides. Because the dataset is small, use **grouped k-fold cross-validation** on the
-development data rather than one fixed split. Report the random-clip-level split
-alongside, as a control.
+No contributor on both sides. Grouped k-fold on the dev data, not one split.
+Random clip-level split reported alongside as a control.
 
-**Why.** Measured, not assumed: 411 instances for 1,126 clips; 263 instances
-contributed more than one clip; one contributed 25; **86.9 % of all clips come from
-an instance that also uploaded at least one other.** A random split therefore puts
-clips of the same baby, on the same phone, recorded minutes apart, on both sides. A
-model can score well by recognising the baby and the room.
+**Why.** Measured: 411 instances for 1,126 clips, 263 contributed more than one,
+one contributed 25 — **86.9 % of clips come from an instance that uploaded others**.
+A random split puts the same baby, same phone, minutes apart, on both sides. The
+assignment names this failure mode and recommends grouped k-fold for small data.
 
-The assignment names this failure mode directly — *"opakovaná měření téhož subjektu
-nebo zařízení nesmějí nepozorovaně skončit ve všech množinách"* — and recommends
-grouped k-fold for small datasets.
+**Expected.** The random split inflates everything, and inflates gender most, because
+gender has no real signal to find.
 
-**Expected result.** The random split inflates every score, and inflates the gender
-control most of all, because gender is the task with no real signal to find.
-
-**Defence.** *Why k-fold instead of a single split?* 52 minutes of audio and 411
-groups means one test fold is too small to conclude anything; the variability across
-folds has to be reported separately from the variability across seeds.
-
-**Evidence.** Q3 block of `scripts/00_inspect_corpus.py`.
+**Defence.** *Why k-fold?* 52 minutes of audio means one test fold concludes nothing;
+fold variability and seed variability must be reported separately.
 
 ---
 
-## D7 — Metric: macro-F1 and balanced accuracy, never plain accuracy
-**Status:** DECIDED · 2026-12-09
+## D7 — Macro-F1 and balanced accuracy, never plain accuracy
+**DECIDED** · 2026-12-09
 
-**Decision.** Headline metric macro-F1, with balanced accuracy and the per-class
-confusion matrix. Plain accuracy is reported only next to the majority baseline, to
-show why it is useless here.
+Accuracy appears only beside the majority baseline, to show why it's useless.
 
-**Why.** Predicting "hungry" every time scores 65.9 % on reason; predicting "0-4
-weeks" every time scores 37.0 % on age. Accuracy rewards a model that has learned
-nothing. Macro-F1 weights every class equally, which is what we actually care about.
+**Why.** "Hungry" every time scores 65.9 %; "0-4 weeks" every time scores 37.0 %.
+Accuracy rewards a model that has learned nothing.
 
-**Defence.** *Why is your accuracy lower than published work on this corpus?*
-Because published accuracy on this corpus is, in the main, a majority-class artefact
-measured under a random split — which is the comparison D6 makes explicit.
+**Defence.** *Why is your accuracy below published work?* Published accuracy here is
+largely a majority-class artefact under a random split — which D6 measures.
 
 ---
 
-## D8 — Malformed and junk data is documented, never silently dropped
-**Status:** DECIDED · 2026-12-09
+## D8 — Malformed data documented, never silently dropped
+**DECIDED** · 2026-12-09
 
-**Decision.** The two malformed iOS filenames (double UUID, doubled `.caf.caf`
-extension) are reported in the inspection output and named in the report. Any clip
-excluded later is counted and the count published.
+Two malformed iOS names (double UUID, `.caf.caf`) are reported and named in the
+report. Any later exclusion is counted and published.
 
-**Why.** "n = 1,126 of 1,128" with a reason is evidence of care. A silent drop is
-the thing an examiner finds by recomputing your numbers.
+**Why.** "n = 1,126 of 1,128, here's why" is evidence of care. A silent drop is what
+an examiner finds when they recompute your numbers.
 
 ---
 
-## D9 — Sample rate and audio conversion
-**Status:** OPEN · needs deciding before any model runs
+## D9 — Sample rate and conversion
+**OPEN** · needs deciding before any model runs
 
-**The question.** The raw buckets are AMR (`.3gp`, Android) and Core Audio
-(`.caf`, iOS); the cleaned subset is 8 kHz WAV. Pretrained audio encoders expect
-16 kHz. Upsampling 8 kHz audio does not restore the missing band, so the choice is
-between resampling everything to 16 kHz for compatibility and accepting that the
-upper band is empty, or working at 8 kHz and giving up most pretrained encoders.
+Raw is AMR (`.3gp`) and Core Audio (`.caf`); the cleaned subset is 8 kHz WAV.
+Pretrained encoders expect 16 kHz, and upsampling doesn't restore the missing band.
+Resample for compatibility, or stay at 8 kHz and give up most pretrained encoders?
 
-**Blocked on.** `ffmpeg`, which is not installed locally but is present in Colab.
-The native sample rates of the raw files are unknown until they are decoded.
+**Blocked on** `ffmpeg` — absent locally, present in Colab. Native rates unknown
+until decoded.
 
 ---
 
 ## D10 — Model A and Model B
-**Status:** OPEN
+**OPEN**
 
-Not yet decided, and deliberately not decided before the data is converted and the
-first baseline exists. Current leaning: Model A a small CNN over log-mel
-spectrograms from random initialisation; Model B a pretrained audio encoder with a
-trained head, frozen versus fine-tuned as the comparison. Neither is committed.
+Deliberately not decided before the data is converted and a baseline exists.
+Leaning: A = small CNN over log-mel from random init; B = pretrained audio encoder
+with a trained head, frozen vs fine-tuned as the comparison. Not committed.
 
 ---
 
 ## D11 — Where the compute runs
-**Status:** PROVISIONAL · 2026-12-09
+**PROVISIONAL** · 2026-12-09
 
-**Decision.** The pipeline must run end to end on the local machine (NVIDIA T550).
-Colab Pro (A100) is used for audio conversion, which needs `ffmpeg`, and for
-fine-tuning runs. Code lives in this repository and is cloned into Colab; notebooks
-stay thin.
+Must run end to end on the local T550. Colab Pro (A100) for conversion (needs
+`ffmpeg`) and fine-tuning. Code lives here and is cloned into Colab; notebooks stay thin.
 
-**Why.** A Colab session that dies must never be able to take the project with it.
-Local is the floor, Colab is the ceiling.
+**Why.** A dead Colab session must never take the project with it.
 
 ---
 
-## Obligations arising from the licence
-The corpus is ODbL. Attribution is required in the README and the report, and the
-corpus README asks users to notify `hello@newparentsapps.com`. That notification is
-drafted but not sent — sending is Igor's decision.
+## Licence
+ODbL: attribution in README and report. The corpus README asks users to notify
+`hello@newparentsapps.com` — drafted, not sent. Sending is Igor's call.
