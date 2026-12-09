@@ -176,12 +176,36 @@ with a trained head, frozen vs fine-tuned as the comparison. Not committed.
 ---
 
 ## D11 — Where the compute runs
-**PROVISIONAL** · 2026-12-09
+**SUPERSEDED by D12** · 2026-12-09
 
 Must run end to end on the local T550. Colab Pro (A100) for conversion (needs
 `ffmpeg`) and fine-tuning. Code lives here and is cloned into Colab; notebooks stay thin.
 
 **Why.** A dead Colab session must never take the project with it.
+
+---
+
+## D12 — Colab is the primary environment (supersedes D11)
+**DECIDED** · 2026-12-09 · Igor
+
+The pipeline runs in Colab Pro on the A100. No requirement that it run on the
+local T550.
+
+**Why.**  is already there, the A100 removes every compute question, and
+96 MB of audio is trivial to fetch into a session. The T550 floor was buying
+insurance against a risk that is better handled directly (below).
+
+**What actually protects us from a lost session.** Not local execution — code lives
+in git, and every artifact that costs more than a minute to recreate (converted
+audio, cached features, result CSVs, checkpoints) is written to Drive, never to the
+session disk. A dead session then costs minutes, not work.
+
+**What is kept from D11.** The repo stays plain runnable scripts, cloned into Colab
+by a thin notebook. Not because of the T550, but because requirement 10 asks for a
+reproducible repo with reproduction steps, and *"it only runs in my Colab"* is a bad
+answer at a defence.
+
+**Reported hardware** (requirement 9) is therefore the Colab A100.
 
 ---
 
