@@ -37,6 +37,8 @@ Defence **Mon 14 Dec 2026**. This file tracks *what* and *when*; the *why* is in
 | 0 | `scripts/00_inspect_corpus.py` | `results/00_corpus_facts.txt` | done |
 | 1 | `scripts/01_convert_audio.py` | `data/wav16k/`, `results/01_manifest.csv` | written; runs in Colab (needs ffmpeg) |
 
+In Colab, every step runs through `notebooks/colab_runner.ipynb`: code from GitHub, outputs to `MyDrive/7deep-2026-artifacts/`.
+
 ## Rules
 
 - Every number in the report comes from a file in `results/`, written by a script. Nothing typed by hand.
