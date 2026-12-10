@@ -167,8 +167,15 @@ def predict(model, loader, device):
 
 
 def train_one_fold(data, train_idx, val_idx, test_idx, n_classes, device,
-                   seed, epochs, batch_size, lr, weight_decay, dropout):
-    """Train on train_idx, choose the epoch on val_idx, score test_idx once."""
+                   seed, epochs, batch_size, lr, weight_decay, dropout,
+                   history=None):
+    """Train on train_idx, choose the epoch on val_idx, score test_idx once.
+
+    If `history` is a list, the training and validation score after every epoch
+    is appended to it. That curve is the answer to "is the model broken or is
+    the task hard": a model that fits the training data and not the held-out
+    data is working correctly on an impossible task.
+    """
     torch.manual_seed(seed)
     log_mel, n_frames, y = data
 
@@ -215,6 +222,17 @@ def train_one_fold(data, train_idx, val_idx, test_idx, n_classes, device,
 
         val_pred = predict(model, loaders["val"], device)
         val_f1 = common.scores(y[val_idx], val_pred)["macro_f1"]
+
+        if history is not None:
+            train_eval = DataLoader(
+                CryClips(log_mel[train_idx], n_frames[train_idx], y[train_idx],
+                         train=False), batch_size=64, shuffle=False)
+            train_f1 = common.scores(
+                y[train_idx], predict(model, train_eval, device))["macro_f1"]
+            history.append({"epoch": epoch, "lr": lr,
+                            "train_macro_f1": train_f1, "val_macro_f1": val_f1})
+            print(f"      epoch {epoch:>3}  train {train_f1:.3f}  val {val_f1:.3f}")
+
         if val_f1 > best["val_macro_f1"]:
             best = {"val_macro_f1": val_f1, "epoch": epoch,
                     "state": {k: v.detach().clone()
@@ -268,6 +286,8 @@ def main():
     parser.add_argument("--weight-decay", type=float, default=1e-2)
     parser.add_argument("--dropout", type=float, default=0.3)
     parser.add_argument("--tag", default="05_model_a")
+    parser.add_argument("--curve", action="store_true",
+                        help="one fold, per-epoch curve, then exit")
     args = parser.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
@@ -284,6 +304,33 @@ def main():
     print(f"  crop          : {CROP_FRAMES} frames = "
           f"{CROP_FRAMES * 160 / 16000:.1f} s   (random in training, centre at test)")
     print(f"  seeds         : {args.seeds}")
+
+    # --curve: one fold, one learning rate, the full per-epoch curve. This is
+    # the diagnostic that decides the learning rate and the epoch budget, and
+    # the figure that shows the model fits the training data.
+    if args.curve:
+        task, split = args.tasks[0], args.splits[0]
+        frame = common.load_task(args.manifest_path, task)
+        index = {p: i for i, p in enumerate(cache["wav_path"])}
+        take = np.array([index[p] for p in frame.wav_path])
+        labels = sorted(frame["y"].unique())
+        y = frame["y"].map({l: i for i, l in enumerate(labels)}).to_numpy()
+        data = (cache["log_mel"][take], cache["n_frames"][take], y)
+
+        folds = common.make_folds(frame, split, seed=0)
+        train_all, test_idx = folds[0]
+        train_idx, val_idx = split_off_validation(frame, train_all, args.seeds[0])
+        print(f"  curve: {task} / {split} / fold 0 / lr {args.lr}  "
+              f"(train {len(train_idx)}, val {len(val_idx)}, test {len(test_idx)})")
+
+        history = []
+        train_one_fold(data, train_idx, val_idx, test_idx, len(labels), device,
+                       args.seeds[0], args.epochs, args.batch_size, args.lr,
+                       args.weight_decay, args.dropout, history=history)
+        out = os.path.join(args.out_dir, f"{args.tag}_curve_lr{args.lr}.csv")
+        pd.DataFrame(history).to_csv(out, index=False)
+        print(f"\nwritten: {out}")
+        return
 
     rows = []
     for task in args.tasks:
