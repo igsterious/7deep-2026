@@ -1,0 +1,103 @@
+
+======================================================================
+Q1  ARE ALL THE CLIPS RECORDINGS?  (the exclusion rule)
+======================================================================
+  clips in manifest : 1126
+  duration seconds  : min 0.004 / median 6.96 / max 7.28
+
+  sensitivity of the exclusion threshold:
+      threshold    clips dropped    instances affected    labels affected
+      <  0.5 s              3                     1                 ti
+      <  1.0 s              4                     1                 ti
+      <  2.0 s              7                     1                 ti
+      <  3.0 s             10                     2             hu, ti
+      <  5.0 s             11                     3             hu, ti
+
+  RULE APPLIED: drop clips shorter than 1.0 s -> 4 clips dropped, 1122 kept
+  every dropped clip, named (D8 -- counted, never silently dropped):
+       0.004 s  ios      reason=ti age=4 gender=m
+               F15D825B-F861-410B-ACC9-9863C8949217-1427012197-1.0-m-04-ti.caf
+       0.004 s  ios      reason=ti age=4 gender=m
+               F15D825B-F861-410B-ACC9-9863C8949217-1427012079-1.0-m-04-ti.caf
+       0.360 s  ios      reason=ti age=4 gender=m
+               F15D825B-F861-410B-ACC9-9863C8949217-1427012078-1.0-m-04-ti.caf
+       0.644 s  ios      reason=ti age=4 gender=m
+               F15D825B-F861-410B-ACC9-9863C8949217-1427012076-1.0-m-04-ti.caf
+
+  All of them come from 1 app instance(s) and carry the label(s): ti.
+  This is why the rule is published: the dropped clips are not spread
+  evenly, so dropping them changes one class more than the others.
+      class 'ti' (tired): 58 -> 54 clips
+
+======================================================================
+Q2  DOES THE PLATFORM PREDICT THE LABEL?  (the second leak)
+======================================================================
+  Native format is a perfect proxy for platform:
+      android    8000 Hz  amrnb            712 clips
+      ios       16000 Hz  adpcm_ima_qt     410 clips
+
+  iOS share of the whole corpus: 36.5 %
+
+  platform x reason  chi2=   46.6  dof=8   p=1.83e-07   <-- not independent
+      iOS share per class: bp=63%  bu=53%  ch=17%  dc=58%  dk=31%  hu=35%  lo=26%  sc=13%  ti=65%
+  platform x age     chi2=    5.5  dof=4   p=2.37e-01   (independent)
+      iOS share per class: 4=38%  22=44%  26=32%  48=37%  72=40%
+  platform x gender  chi2=    6.2  dof=1   p=1.30e-02   <-- not independent
+      iOS share per class: f=32%  m=40%
+
+  READ THIS AS: a model that can hear which phone recorded a clip can
+  predict the label better than chance without hearing the cry at all.
+  Native sample rate makes the phone trivially audible, so step 01
+  forces every clip through a 4 kHz band (D14). The random-split
+  control in experiment I measures what that is worth.
+
+======================================================================
+Q3  GROUP STRUCTURE AFTER EXCLUSION  (the split unit, D6)
+======================================================================
+  clips                                  : 1122
+  app instances (~ unique babies)        : 411
+  instances contributing more than 1 clip: 263
+  largest single instance                : 25 clips
+  mean clips per instance                : 2.73
+  clips from a multi-clip instance        : 86.8 %
+  instances with more than one reason    : 129
+
+======================================================================
+Q4  CAN THE RARE CLASSES SUPPORT A PER-CLASS CLAIM?
+======================================================================
+  Headline task: reason, 'dk' excluded (D13). Contrast: age. Control: gender.
+
+  REASON  (n=928, 8 classes, majority baseline 80.0 % accuracy)
+      class                 clips   instances   clips per fold (grouped 5-fold)
+      ch   cold/hot             12           7            2.4  <-- too few to claim anything
+      sc   scared               15          11            3.0  <-- too few to claim anything
+      bu   needs burping        17          16            3.4  <-- too few to claim anything
+      lo   lonely               23          15            4.6  <-- too few to claim anything
+      bp   belly pain           27          14            5.4
+      dc   discomfort           38          24            7.6
+      ti   tired                54          27           10.8
+      hu   hungry              742         347          148.4
+
+  AGE  (n=1122, 5 classes, majority baseline 36.8 % accuracy)
+      class                 clips   instances   clips per fold (grouped 5-fold)
+      22                        43          23            8.6
+      48                       108          51           21.6
+      72                       219          91           43.8
+      26                       339         115           67.8
+      4                        413         204           82.6
+
+  GENDER  (n=1122, 2 classes, majority baseline 61.0 % accuracy)
+      class                 clips   instances   clips per fold (grouped 5-fold)
+      f    female              438         174           87.6
+      m    male                684         282          136.8
+
+======================================================================
+FIGURES
+======================================================================
+  results/figures\02_durations.png
+  results/figures\02_label_distribution.png
+  results/figures\02_platform_confound.png
+
+  manifest after exclusion: results/01_manifest_kept.csv  (1122 rows)
+  Downstream scripts read THAT file, so the exclusion cannot be
+  forgotten by one script and applied by another.

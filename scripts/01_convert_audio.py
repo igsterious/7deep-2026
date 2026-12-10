@@ -3,19 +3,27 @@
 
 WHAT IT DOES, AND WHY IN THIS ORDER
 -----------------------------------
-Step 1  MEASURE every raw file with ffprobe, convert nothing.
-        Decision D9 (sample rate) is still open, and it cannot be decided
-        without knowing what the native rates actually are. Measuring first
-        means the decision is made on evidence, and the measurement itself
-        goes in the report.
+Step 1  MEASURE every raw file, convert nothing (`--measure-only`).
+        Decision D9 (sample rate) cannot be made without knowing the native
+        rates. Measuring first means the decision is made on evidence, and the
+        measurement itself goes in the report.
 
-Step 2  CONVERT to 16 kHz mono WAV.
-        16 kHz because every pretrained audio encoder we might use for model B
-        (AST, wav2vec2, BEATs) was trained at 16 kHz. Mono because the source
-        is phone-microphone audio and any second channel is duplicated.
-        NOTE: if step 1 shows the native rate is 8 kHz, upsampling does NOT
-        recover the missing 4-8 kHz band -- it only makes the tensor the right
-        shape. That limitation is real and goes in the report; see D9.
+Step 2  CONVERT to a single common format.
+        Two things happen here, and they are separate decisions:
+
+          a) BAND LIMIT to --band-limit-hz (default 4000 Hz).
+             Android uploads are AMR-NB at 8 kHz; iOS uploads are 16 kHz.
+             An 8 kHz recording carries no information above 4 kHz, so a model
+             given 16 kHz audio can tell the two platforms apart from the empty
+             upper band alone -- and platform is not the label. Forcing every
+             clip through 8 kHz removes that channel. See D14.
+
+          b) RESAMPLE to --target-rate (default 16000 Hz).
+             Every pretrained audio encoder considered for model B (AST,
+             wav2vec2, BEATs) expects 16 kHz. Upsampling does not create
+             information: after (a) the usable band is 4 kHz on every clip,
+             whatever the output rate says. The rate makes the tensor the
+             shape the encoder wants; it does not make the audio better.
 
 Step 3  WRITE ONE MANIFEST CSV.
         Every downstream script reads this single table and never walks the
@@ -23,29 +31,37 @@ Step 3  WRITE ONE MANIFEST CSV.
         defined means they cannot drift apart between scripts -- which is the
         most common way a leakage control quietly stops controlling anything.
 
-WHY ffmpeg
-    The raw uploads are AMR inside 3GP (Android) and Apple Core Audio (iOS).
-    Neither is readable by the Python standard library, by soundfile, or by
-    torchaudio without a backend. ffmpeg reads both and is preinstalled in
-    Colab. This script is therefore expected to run in Colab (decision D12).
+WHY PyAV AND NOT THE ffmpeg BINARY  (D14)
+        The raw uploads are AMR inside 3GP (Android) and Apple Core Audio
+        (iOS). Neither is readable by the standard library, soundfile, or
+        torchaudio without a backend. PyAV *is* ffmpeg -- the same libraries,
+        called through Python instead of a subprocess -- so one code path
+        produces identical audio on Windows (no system ffmpeg) and in Colab.
+        Two backends would have meant two sets of numbers to defend.
 
 USAGE
     python -I scripts/01_convert_audio.py data data/wav16k results/01_manifest.csv
+    python -I scripts/01_convert_audio.py data data/wav16k results/01_manifest.csv --measure-only
 
     arg1  directory holding the two raw upload buckets
     arg2  output directory for converted WAVs (created if missing)
     arg3  output path for the manifest CSV
+    --measure-only      probe every file, write nothing
+    --target-rate N     output sample rate        (default 16000)
+    --band-limit-hz N   usable band after (a)     (default 4000, i.e. 8 kHz)
 """
 
+import argparse
+import collections
 import csv
-import json
 import os
-import shutil
-import subprocess
 import sys
 
-TARGET_SAMPLE_RATE = 16000
-TARGET_CHANNELS = 1
+import av
+import numpy as np
+import soundfile as sf
+from av.audio.resampler import AudioResampler
+from scipy.signal import resample_poly
 
 RAW_BUCKETS = {
     "android": "donateacry-android-upload-bucket",
@@ -82,64 +98,105 @@ def parse_filename(name):
 
 
 def probe(path):
-    """Native sample rate, channel count and duration of one file, via ffprobe.
+    """Native codec, sample rate, channels and duration of one file.
 
-    Returns None if ffprobe cannot read the file. A file ffprobe rejects is a
-    corrupt upload: we count it and move on rather than letting one bad clip
-    stop the run.
+    Reads the container header only -- no decoding -- so the measure pass over
+    1,128 files takes seconds. Returns None if the file cannot be opened at
+    all: a file PyAV rejects is a corrupt upload, which we count and move on
+    from rather than letting one bad clip stop the run.
     """
-    result = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "a:0",
-         "-show_entries", "stream=sample_rate,channels,duration,codec_name",
-         "-of", "json", path],
-        capture_output=True, text=True,
-    )
-    if result.returncode != 0:
+    try:
+        with av.open(path) as container:
+            stream = container.streams.audio[0]
+            codec = stream.codec_context
+            channels = getattr(codec, "channels", None)
+            if channels is None:                      # PyAV >= 14 drops .channels
+                channels = codec.layout.nb_channels
+            duration = (float(stream.duration * stream.time_base)
+                        if stream.duration else 0.0)
+            return {
+                "codec": codec.name,
+                "native_sample_rate": int(codec.sample_rate),
+                "native_channels": int(channels),
+                "duration_s": round(duration, 3),
+            }
+    except Exception:
         return None
-    streams = json.loads(result.stdout).get("streams", [])
-    if not streams:
-        return None
-    s = streams[0]
-    return {
-        "codec": s.get("codec_name", "?"),
-        "native_sample_rate": int(s.get("sample_rate", 0)),
-        "native_channels": int(s.get("channels", 0)),
-        "duration_s": float(s.get("duration", 0.0)),
-    }
 
 
-def convert(src_path, dst_path):
-    """Decode to 16 kHz mono 16-bit WAV. Returns True on success.
+def decode_mono(path, rate):
+    """Decode a whole file to mono int16 at `rate`. Returns a 1-D array.
 
-    -y            overwrite, so the script is safe to re-run
-    -ac 1         mix down to mono
-    -ar 16000     resample
-    -sample_fmt   16-bit PCM, which is what torchaudio and soundfile expect
+    The resampler is ffmpeg's own: it applies the anti-alias filter that makes
+    downsampling correct. Frames are decoded in sequence and concatenated; the
+    final resample(None) flushes whatever the resampler still holds, which is
+    how the last few milliseconds of every clip survive.
     """
-    result = subprocess.run(
-        ["ffmpeg", "-y", "-v", "error", "-i", src_path,
-         "-ac", str(TARGET_CHANNELS), "-ar", str(TARGET_SAMPLE_RATE),
-         "-sample_fmt", "s16", dst_path],
-        capture_output=True, text=True,
-    )
-    return result.returncode == 0 and os.path.exists(dst_path)
+    chunks = []
+    resampler = AudioResampler(format="s16", layout="mono", rate=rate)
+    with av.open(path) as container:
+        stream = container.streams.audio[0]
+        for frame in container.decode(stream):
+            for out in resampler.resample(frame):
+                chunks.append(out.to_ndarray())
+        for out in resampler.resample(None):
+            chunks.append(out.to_ndarray())
+    if not chunks:
+        return np.zeros(0, dtype=np.int16)
+    return np.concatenate(chunks, axis=1).reshape(-1)   # (1, n) -> (n,)
 
 
-def main(data_dir, out_dir, manifest_path):
-    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
-        sys.exit("ffmpeg/ffprobe not found. This script is meant to run in "
-                 "Colab, where both are preinstalled (decision D12).")
+def convert(src_path, dst_path, target_rate, band_limit_hz):
+    """Decode -> band limit -> target rate -> 16-bit mono WAV.
 
-    os.makedirs(out_dir, exist_ok=True)
-    os.makedirs(os.path.dirname(manifest_path) or ".", exist_ok=True)
+    The band limit is applied by *actually passing the signal through*
+    2 * band_limit_hz: decode at that rate (ffmpeg low-passes on the way down),
+    then rational-resample up to target_rate. An iOS clip therefore loses the
+    4-8 kHz band it had, and an Android clip, which never had it, is unchanged.
+    Both then look the same to the model. See D14.
 
-    rows = []
-    malformed = []
-    unreadable = []
-    failed_conversion = []
+    Returns the number of samples written, or None on failure.
+    """
+    band_rate = 2 * band_limit_hz
+    audio = decode_mono(src_path, band_rate)
+    if audio.size == 0:
+        return None
+
+    if target_rate != band_rate:
+        # float32 for the filter, back to int16 for storage
+        up, down = _ratio(target_rate, band_rate)
+        resampled = resample_poly(audio.astype(np.float32), up, down)
+        audio = np.clip(resampled, -32768, 32767).astype(np.int16)
+
+    sf.write(dst_path, audio, target_rate, subtype="PCM_16")
+    return int(audio.size)
+
+
+def _ratio(a, b):
+    """a/b as the smallest integer pair, e.g. (16000, 8000) -> (2, 1)."""
+    from math import gcd
+    g = gcd(a, b)
+    return a // g, b // g
+
+
+def main():
+    parser = argparse.ArgumentParser(add_help=True)
+    parser.add_argument("data_dir")
+    parser.add_argument("out_dir")
+    parser.add_argument("manifest_path")
+    parser.add_argument("--measure-only", action="store_true")
+    parser.add_argument("--target-rate", type=int, default=16000)
+    parser.add_argument("--band-limit-hz", type=int, default=4000)
+    args = parser.parse_args()
+
+    if not args.measure_only:
+        os.makedirs(args.out_dir, exist_ok=True)
+        os.makedirs(os.path.dirname(args.manifest_path) or ".", exist_ok=True)
+
+    rows, malformed, unreadable, failed = [], [], [], []
 
     for platform, bucket in RAW_BUCKETS.items():
-        bucket_path = os.path.join(data_dir, bucket)
+        bucket_path = os.path.join(args.data_dir, bucket)
         for name in sorted(os.listdir(bucket_path)):
             if name.startswith("."):
                 continue
@@ -155,72 +212,97 @@ def main(data_dir, out_dir, manifest_path):
                 unreadable.append(name)
                 continue
 
-            # Keep the original stem as the new filename: the filename IS the
-            # metadata, and preserving it means any row of the manifest can be
-            # traced back to the exact upload it came from.
-            dst_name = name.rsplit(".", 1)[0] + ".wav"
-            dst = os.path.join(out_dir, dst_name)
-
-            if not convert(src, dst):
-                failed_conversion.append(name)
-                continue
-
             meta.update(measured)
             meta["platform"] = platform
             meta["source_file"] = name
-            meta["wav_path"] = os.path.join(out_dir, dst_name).replace("\\", "/")
+
+            if args.measure_only:
+                rows.append(meta)
+                continue
+
+            # The original stem becomes the new filename: the filename IS the
+            # metadata, so every manifest row traces back to its exact upload.
+            dst_name = name.rsplit(".", 1)[0] + ".wav"
+            dst = os.path.join(args.out_dir, dst_name)
+            n_samples = convert(src, dst, args.target_rate, args.band_limit_hz)
+            if n_samples is None:
+                failed.append(name)
+                continue
+
+            meta["wav_path"] = os.path.join(args.out_dir, dst_name).replace("\\", "/")
+            meta["out_sample_rate"] = args.target_rate
+            meta["band_limit_hz"] = args.band_limit_hz
+            meta["out_duration_s"] = round(n_samples / args.target_rate, 3)
             rows.append(meta)
 
     # -- manifest ----------------------------------------------------------
-    fields = ["wav_path", "source_file", "platform", "uuid", "timestamp",
-              "app_version", "gender", "age", "reason",
-              "codec", "native_sample_rate", "native_channels", "duration_s"]
-    with open(manifest_path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fields)
-        writer.writeheader()
-        writer.writerows(rows)
+    if not args.measure_only:
+        fields = ["wav_path", "source_file", "platform", "uuid", "timestamp",
+                  "app_version", "gender", "age", "reason",
+                  "codec", "native_sample_rate", "native_channels", "duration_s",
+                  "out_sample_rate", "band_limit_hz", "out_duration_s"]
+        with open(args.manifest_path, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(rows)
 
     # -- report ------------------------------------------------------------
     # Printed to stdout AND committed, because requirement 10 asks for the
     # reproduction path and these counts are the first thing an examiner
     # recomputes.
-    import collections
+    mode = "MEASURE ONLY" if args.measure_only else "CONVERSION"
     print("=" * 68)
-    print("CONVERSION REPORT")
+    print(f"{mode} REPORT")
     print("=" * 68)
-    print(f"  converted successfully : {len(rows)}")
+    print(f"  files read             : {len(rows)}")
     print(f"  malformed filename     : {len(malformed)}")
-    print(f"  unreadable by ffprobe  : {len(unreadable)}")
-    print(f"  conversion failed      : {len(failed_conversion)}")
+    print(f"  unreadable by PyAV     : {len(unreadable)}")
+    print(f"  conversion failed      : {len(failed)}")
     for label, items in (("malformed", malformed),
                          ("unreadable", unreadable),
-                         ("failed", failed_conversion)):
+                         ("failed", failed)):
         for name in items:
             print(f"      [{label}] {name}")
 
     print("\n" + "=" * 68)
-    print("D9 EVIDENCE -- native audio properties BEFORE conversion")
+    print("D9 / D14 EVIDENCE -- native audio properties BEFORE conversion")
     print("=" * 68)
     for field in ("codec", "native_sample_rate", "native_channels"):
         counts = collections.Counter(r[field] for r in rows)
         print(f"  {field:<22}{dict(counts.most_common())}")
 
-    by_platform_rate = collections.Counter(
-        (r["platform"], r["native_sample_rate"]) for r in rows)
-    print(f"  platform x rate       {dict(by_platform_rate)}")
+    print("\n  platform x native rate x codec")
+    combos = collections.Counter(
+        (r["platform"], r["native_sample_rate"], r["codec"]) for r in rows)
+    for (platform, rate, codec), n in sorted(combos.items(), key=lambda kv: -kv[1]):
+        print(f"      {platform:<8} {rate:>6} Hz  {codec:<14} {n:>5}")
 
-    durations = [r["duration_s"] for r in rows]
-    durations.sort()
-    print(f"\n  duration s: min {durations[0]:.1f} / "
-          f"median {durations[len(durations) // 2]:.1f} / max {durations[-1]:.1f}")
-    print(f"  TOTAL AUDIO: {sum(durations) / 60:.1f} minutes")
+    # Does native rate predict the label? If it does, rate is a confound.
+    print("\n  native rate x reason label (counts)")
+    rates = sorted({r["native_sample_rate"] for r in rows})
+    reasons = sorted({r["reason"] for r in rows})
+    print("      reason  " + "".join(f"{r:>9}" for r in rates))
+    for reason in reasons:
+        line = f"      {reason:<8}"
+        for rate in rates:
+            line += f"{sum(1 for r in rows if r['reason'] == reason and r['native_sample_rate'] == rate):>9}"
+        print(line)
 
-    print(f"\n  manifest written: {manifest_path}  ({len(rows)} rows)")
-    print("  Every downstream script reads this file and nothing else.")
+    durations = sorted(r["duration_s"] for r in rows)
+    if durations:
+        print(f"\n  native duration s: min {durations[0]:.1f} / "
+              f"median {durations[len(durations) // 2]:.1f} / max {durations[-1]:.1f}")
+        print(f"  TOTAL AUDIO: {sum(durations) / 60:.1f} minutes")
+
+    if args.measure_only:
+        print("\n  Nothing written (--measure-only).")
+    else:
+        print(f"\n  WAVs written to : {args.out_dir}")
+        print(f"  manifest written: {args.manifest_path}  ({len(rows)} rows)")
+        print(f"  output format   : {args.target_rate} Hz mono PCM_16, "
+              f"band limited to {args.band_limit_hz} Hz")
+        print("  Every downstream script reads the manifest and nothing else.")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
-        print(__doc__)
-        sys.exit(1)
-    main(sys.argv[1], sys.argv[2], sys.argv[3])
+    sys.exit(main())

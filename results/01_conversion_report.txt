@@ -1,0 +1,40 @@
+====================================================================
+CONVERSION REPORT
+====================================================================
+  files read             : 1126
+  malformed filename     : 2
+  unreadable by PyAV     : 0
+  conversion failed      : 0
+      [malformed] CF7F6316-019B-4B3C-9EE1-A62EB5F1D0EE-1426957748.47029-1-0911C8F7-99D0-4A44-BC34-894BA5D83032-f-26-ti.caf.caf
+      [malformed] CF7F6316-019B-4B3C-9EE1-A62EB5F1D0EE-1426958010-1.0-96274EC9-59EB-49E3-96F3-A24D498FB7C3-f-26-ti.caf.caf
+
+====================================================================
+D9 / D14 EVIDENCE -- native audio properties BEFORE conversion
+====================================================================
+  codec                 {'amrnb': 712, 'adpcm_ima_qt': 414}
+  native_sample_rate    {8000: 712, 16000: 414}
+  native_channels       {1: 1126}
+
+  platform x native rate x codec
+      android    8000 Hz  amrnb            712
+      ios       16000 Hz  adpcm_ima_qt     414
+
+  native rate x reason label (counts)
+      reason       8000    16000
+      bp             10       17
+      bu              8        9
+      ch             10        2
+      dc             16       22
+      dk            134       60
+      hu            485      257
+      lo             17        6
+      sc             13        2
+      ti             19       39
+
+  native duration s: min 0.0 / median 7.0 / max 7.3
+  TOTAL AUDIO: 128.8 minutes
+
+  WAVs written to : data/wav16k
+  manifest written: results/01_manifest.csv  (1126 rows)
+  output format   : 16000 Hz mono PCM_16, band limited to 4000 Hz
+  Every downstream script reads the manifest and nothing else.

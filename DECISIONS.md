@@ -252,6 +252,126 @@ answer at a defence.
 
 ---
 
+## D14 — One decoder (PyAV), and a 4 kHz band limit for every clip (resolves D9)
+**DECIDED** · 2026-12-10
+
+Measured first, over all 1,126 well-formed uploads, decoding nothing:
+
+| platform | codec | native rate | clips |
+|---|---|---|---|
+| android | amrnb | **8 000 Hz** | 712 |
+| ios | adpcm_ima_qt | **16 000 Hz** | 414 |
+
+Native rate is a *perfect* proxy for platform. Output format: mono 16-bit WAV,
+band limited to 4 kHz, then resampled to 16 kHz.
+
+**Why band limit.** An 8 kHz recording carries nothing above 4 kHz. Hand a model
+16 kHz audio and it can separate Android from iOS by the empty upper band alone —
+and platform predicts the label (D16). Forcing every clip down through 8 kHz and
+back removes that channel: iOS loses the band it had, Android is unchanged, and
+both then look the same to the model.
+
+**Why 16 kHz output anyway.** Every pretrained encoder considered for model B
+(AST, wav2vec2, BEATs) expects 16 kHz. The rate makes the tensor the right shape;
+after the band limit it adds no information, and the report says so.
+
+**Why PyAV instead of the ffmpeg binary.** PyAV *is* ffmpeg — the same libraries
+through a Python API — so one code path produces identical audio on Windows,
+where no system ffmpeg exists, and in Colab. Two backends would have meant two
+sets of numbers to defend. Conversion of all 1,126 clips takes 35 s locally.
+
+**Defence.** *Why throw away half your bandwidth?* Because 63 % of it existed on
+only 37 % of the clips, and that 37 % is not a random sample of the labels.
+
+**Evidence.** `results/01_measure.txt`, `results/01_conversion_report.txt`
+
+---
+
+## D15 — Clips shorter than 1 s are dropped, named, and counted
+**DECIDED** · 2026-12-10
+
+Four clips of 1,126 are under 1 s against a median of 6.96 s — two of them
+**4 milliseconds** long. All four come from **one** app instance, and all four
+carry the label `ti` (tired). Class `ti`: 58 → 54 clips. Kept: 1,122.
+
+**Why.** Models take a fixed input window, so a 4 ms clip would be padded to
+seconds of silence labelled "tired" — label noise we would be manufacturing
+ourselves. The threshold sensitivity (0.5/1/2/3/5 s) is printed in the report so
+the choice can be checked rather than taken on trust.
+
+**Defence.** *Did you clean the data until it worked?* The rule removes four
+clips, is published with every filename, and the affected class is named.
+
+**Evidence.** `results/02_eda.txt` Q1
+
+---
+
+## D16 — Platform is a second leakage channel; age is free of it
+**DECIDED** · 2026-12-10
+
+Chi-square of platform against each label, on the 1,122 kept clips:
+
+| label | chi² | dof | p | verdict |
+|---|---|---|---|---|
+| reason | 46.6 | 8 | 1.8e-07 | **not independent** |
+| gender | 6.2 | 1 | 0.013 | not independent |
+| age | 5.5 | 4 | 0.24 | independent |
+
+iOS is 36.5 % of the corpus but 65 % of `ti` and 63 % of `bp`; Android is 87 % of
+`sc` and 83 % of `ch`.
+
+**Why it matters.** Baby identity (D6) was the leak we expected. This is a second,
+independent one: a model that can hear *which phone* recorded a clip can beat
+chance on the reason label without hearing the cry. D14 closes it at the signal
+level; the random-split control measures what it was worth.
+
+**Why it strengthens D13.** The contrast task is the one label platform does *not*
+predict (p = 0.24). So "age is learnable, reason is not" cannot be explained away
+as a platform artefact — if anything the confound favours reason.
+
+**Evidence.** `results/02_eda.txt` Q2, `results/figures/02_platform_confound.png`
+
+---
+
+## D17 — The thesis is measurable before any network is trained
+**DECIDED** · 2026-12-10
+
+Grouped 5-fold, MFCC statistics → logistic regression, macro-F1 (mean ± sd over
+folds), against the majority-class baseline:
+
+| task | split | macro-F1 | majority | balanced acc | chance |
+|---|---|---|---|---|---|
+| **reason** (headline) | grouped | **0.093 ± 0.019** | 0.111 | **0.112** | 0.125 |
+| reason | random | 0.138 ± 0.028 | 0.111 | 0.211 | 0.125 |
+| **age** (contrast) | grouped | **0.246 ± 0.038** | 0.108 | **0.274** | 0.200 |
+| age | random | 0.275 ± 0.021 | 0.108 | 0.308 | 0.200 |
+| **gender** (control) | grouped | 0.454 ± 0.027 | 0.379 | **0.455** | 0.500 |
+| gender | random | 0.524 ± 0.023 | 0.379 | **0.529** | 0.500 |
+
+Three readings, none of which needed a neural network:
+
+1. **Reason sits at chance** under an honest split — 0.112 balanced accuracy
+   against 0.125 chance. Per-class F1 is 0.00–0.08 for every class but `hungry`.
+2. **Age clears chance on identical audio, identical features, identical folds**
+   (0.274 vs 0.200; macro-F1 2.3× its majority baseline). The difference between
+   the two tasks is the label, not the model.
+3. **The leakage control fires exactly as D5 predicted.** Gender is at chance
+   grouped (0.455) and above chance random (0.529). The thing that should be
+   unlearnable is unlearnable — until the split lets contributor identity in.
+
+**What this changes for models A and B.** Their job is no longer "get a good
+score". It is to answer whether capacity changes any of these three readings. A
+network that also sits at chance on reason while clearing it on age makes the
+label-quality conclusion much stronger than a single model could.
+
+**Risk acknowledged.** If A and B both land at chance on reason, the headline
+result is negative. That was predicted in D13 and D4 before it was measured, and
+the contrast and the control are what turn it into a measurement.
+
+**Evidence.** `results/04_baseline.txt`, `results/04_baseline.csv`
+
+---
+
 ## Licence
 ODbL: attribution in README and report. The corpus README asks users to notify
 `hello@newparentsapps.com` — drafted, not sent. Sending is Igor's call.

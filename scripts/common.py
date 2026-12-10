@@ -1,0 +1,146 @@
+"""
+common.py -- the pieces every model script must share.
+
+WHY THIS FILE EXISTS
+--------------------
+Model A, model B and the baselines have to be compared on *identical* data,
+identical folds and identical metrics, or the comparison measures the harness
+instead of the models. Defining splits and metrics once, here, is what makes
+"same audio, same split, same metric" (D13) a fact rather than an intention.
+
+It also keeps the leakage control in one place. The split unit is the app
+instance (D6); if each script built its own folds, one of them would eventually
+build them wrong and the control would quietly stop controlling anything.
+"""
+
+import numpy as np
+import pandas as pd
+from sklearn.metrics import (balanced_accuracy_score, confusion_matrix,
+                             f1_score)
+from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
+
+N_FOLDS = 5
+GROUP_COLUMN = "uuid"          # the app instance -- see D6
+
+# The three tasks over identical audio (D13). 'drop' lists label values that
+# are not classes: 'dk' is the absence of an answer, not a kind of cry.
+TASKS = {
+    "reason": {"column": "reason", "drop": ["dk"], "role": "headline"},
+    "age":    {"column": "age",    "drop": [],     "role": "contrast"},
+    "gender": {"column": "gender", "drop": [],     "role": "leakage control"},
+}
+
+SPLIT_MODES = {
+    # The split we believe in: no app instance on both sides.
+    "grouped": "grouped 5-fold on app instance (D6)",
+    # The split we report as a control: clips shuffled freely, so the same baby
+    # on the same phone minutes apart lands on both sides. Experiment I is the
+    # difference between these two columns.
+    "random": "random 5-fold over clips (control, expected to inflate)",
+}
+
+
+def load_task(manifest_path, task):
+    """The manifest rows for one task, with the label in column 'y'.
+
+    Returns a fresh DataFrame with a reset index, because every fold index
+    produced below indexes into *this* frame's positions.
+    """
+    spec = TASKS[task]
+    frame = pd.read_csv(manifest_path)
+    frame = frame[~frame[spec["column"]].astype(str).isin(spec["drop"])]
+    frame = frame.reset_index(drop=True)
+    frame["y"] = frame[spec["column"]].astype(str)
+    return frame
+
+
+def make_folds(frame, mode, seed=0, n_folds=N_FOLDS):
+    """List of (train_positions, test_positions) for one split mode.
+
+    grouped: StratifiedGroupKFold keeps every clip of one app instance inside
+             one fold, while keeping the class proportions as even as it can.
+             With 12 clips in the smallest class this is best-effort, not a
+             guarantee -- which is why per-class support is reported next to
+             every per-class score (D13).
+    random:  StratifiedKFold over clips, ignoring the group entirely. This is
+             the wrong thing to do, on purpose, and reported as such.
+    """
+    y = frame["y"].to_numpy()
+    if mode == "grouped":
+        splitter = StratifiedGroupKFold(n_splits=n_folds, shuffle=True,
+                                        random_state=seed)
+        groups = frame[GROUP_COLUMN].to_numpy()
+        return list(splitter.split(np.zeros(len(y)), y, groups))
+    if mode == "random":
+        splitter = StratifiedKFold(n_splits=n_folds, shuffle=True,
+                                   random_state=seed)
+        return list(splitter.split(np.zeros(len(y)), y))
+    raise ValueError(f"unknown split mode: {mode}")
+
+
+def check_no_group_leak(frame, folds):
+    """Assert that no group appears in both sides of any fold.
+
+    Called by every script that trains under the grouped split. A leakage
+    control that is never asserted is a comment, not a control.
+    """
+    for i, (train_idx, test_idx) in enumerate(folds):
+        train_groups = set(frame.loc[train_idx, GROUP_COLUMN])
+        test_groups = set(frame.loc[test_idx, GROUP_COLUMN])
+        overlap = train_groups & test_groups
+        if overlap:
+            raise AssertionError(
+                f"fold {i}: {len(overlap)} app instance(s) on both sides")
+    return True
+
+
+def scores(y_true, y_pred, labels=None):
+    """The metrics the project reports, and only those (D7).
+
+    macro-F1 and balanced accuracy weight every class equally, so predicting
+    the majority class scores badly. Plain accuracy is kept only to be shown
+    next to the majority baseline, as evidence that it is useless here.
+    """
+    return {
+        "macro_f1": f1_score(y_true, y_pred, average="macro",
+                             labels=labels, zero_division=0),
+        "balanced_acc": balanced_accuracy_score(y_true, y_pred),
+        "accuracy": float(np.mean(np.asarray(y_true) == np.asarray(y_pred))),
+    }
+
+
+def majority_predictor(y_train):
+    """The simple baseline required by requirement 3: always the top class."""
+    values, counts = np.unique(y_train, return_counts=True)
+    return values[np.argmax(counts)]
+
+
+def summarise(fold_scores):
+    """mean and sd over folds, as the report prints them (requirement 8)."""
+    out = {}
+    for key in fold_scores[0]:
+        values = np.array([s[key] for s in fold_scores], dtype=float)
+        out[f"{key}_mean"] = float(values.mean())
+        out[f"{key}_sd"] = float(values.std(ddof=1)) if len(values) > 1 else 0.0
+    out["n_folds"] = len(fold_scores)
+    return out
+
+
+def per_class_table(y_true, y_pred, labels):
+    """Per-class F1 with its support, as one DataFrame.
+
+    Support is not optional here: an F1 computed on 12 clips spread over 7
+    contributors is a number, not a finding (D13).
+    """
+    f1_per_class = f1_score(y_true, y_pred, average=None, labels=labels,
+                            zero_division=0)
+    support = [int(np.sum(np.asarray(y_true) == label)) for label in labels]
+    return pd.DataFrame({"class": labels, "f1": f1_per_class,
+                         "support": support})
+
+
+def confusion(y_true, y_pred, labels):
+    """Confusion matrix as a labelled DataFrame (rows true, columns predicted)."""
+    matrix = confusion_matrix(y_true, y_pred, labels=labels)
+    return pd.DataFrame(matrix, index=[f"true_{l}" for l in labels],
+                        columns=[f"pred_{l}" for l in labels])

@@ -7,37 +7,52 @@ Defence **Mon 14 Dec 2026**. This file tracks *what* and *when*; the *why* is in
 | # | Requirement | In this project | Status |
 |---|---|---|---|
 | 1 | Topic, dataset, experiment plan | donateacry corpus; reason / age / gender (D1, D13) | ☑ |
-| 2 | EDA, correct split, no leakage | `00_inspect_corpus.py`; split on app-instance UUID, grouped k-fold (D6) | ◐ |
-| 3 | Simple baseline, same metrics | majority class; MFCC statistics + logistic regression | ☐ |
-| 4 | Model A — own design, random init | D10, open | ☐ |
-| 5 | Model B — pretrained, adapted | D10, open | ☐ |
-| 6 | Systematic hyperparameter search | | ☐ |
-| 7 | Two targeted experiments, ≥1 technique beyond the exercises | I: grouped vs random split, gender as control. II: label reliability — reason vs age on fixed audio, model, split. *Check cvičení 2–5 for what counts as "beyond".* | ☐ |
-| 8 | ≥3 seeds, mean ± sd | | ☐ |
-| 9 | Parameters, training time, inference speed, hardware | Colab A100 (D12) | ☐ |
+| 2 | EDA, correct split, no leakage | `02_eda.py`; grouped k-fold on app instance, asserted in code (D6, D15, D16) | ☑ |
+| 3 | Simple baseline, same metrics | majority class + MFCC statistics → logistic regression, all 3 tasks (D17) | ☑ |
+| 4 | Model A — own design, random init | small CNN over log-mel, random crop augmentation | ☐ |
+| 5 | Model B — pretrained, adapted | frozen audio encoder + trained head, frozen vs fine-tuned | ☐ |
+| 6 | Systematic hyperparameter search | on the model A head, logged to CSV | ☐ |
+| 7 | Two targeted experiments, ≥1 beyond the exercises | **I: grouped vs random split — done (D17)**. II: label reliability, reason vs age on identical audio/model/split | ◐ |
+| 8 | ≥3 seeds, mean ± sd | folds done; model seeds pending | ◐ |
+| 9 | Parameters, training time, inference speed, hardware | feature cost and baseline cost measured; model cost pending | ◐ |
 | 10 | GitHub repo, README, reproduction steps | this repository | ◐ |
 | 11 | LaTeX report, 5–8 pages | Overleaf, source in `report/` | ☐ |
 | 12 | Presentation, defence, AI-use note | | ☐ |
 
-## Schedule
+## Schedule — four days left
 
 | Day | Work |
 |---|---|
-| Wed 9 Dec | Conversion in Colab → manifest; decide D9 (sample rate); EDA figures; majority + MFCC baselines |
-| Thu 10 Dec | Grouped k-fold harness; model A |
-| Fri 11 Dec | Model B, frozen and fine-tuned; hyperparameter search |
-| Sat 12 Dec | Experiments I and II; seeds; cost measurements. **Experiment freeze in the evening.** |
-| Sun 13 Dec | Report, README reproduction steps, slides, rehearsal |
-| Mon 14 Dec | Defence |
+| ~~Wed 9 Dec~~ | ~~conversion, EDA, baselines~~ → done Thu 10 Dec instead |
+| Thu 10 Dec | ✔ conversion (local, PyAV), EDA, exclusion rule, feature cache, both baselines, experiment I. **Remaining: model A end to end on one task.** |
+| Fri 11 Dec | Model A on all three tasks + seeds; hyperparameter search; model B frozen. |
+| Sat 12 Dec | Model B fine-tuned; experiment II table; cost measurements. **Experiment freeze in the evening.** |
+| Sun 13 Dec | Report (5–8 pages), README reproduction steps, slides, rehearsal against the Defence lines in DECISIONS.md. |
+| Mon 14 Dec | Defence. Nothing new gets built. |
+
+If Friday slips, cut model B's fine-tuned arm and report frozen only — D5/D17 say
+fine-tuning 128 minutes of audio will overfit, so the frozen arm is the one that
+carries the argument.
 
 ## Pipeline
 
 | Step | Script | Output | Status |
 |---|---|---|---|
 | 0 | `scripts/00_inspect_corpus.py` | `results/00_corpus_facts.txt` | done |
-| 1 | `scripts/01_convert_audio.py` | `data/wav16k/`, `results/01_manifest.csv` | written; runs in Colab (needs ffmpeg) |
+| 1 | `scripts/01_convert_audio.py` | `data/wav16k/` (1,126 WAV), `results/01_manifest.csv`, `results/01_measure.txt` | done, 35 s local |
+| 2 | `scripts/02_eda.py` | `results/02_eda.txt`, `results/01_manifest_kept.csv` (1,122), 3 figures | done |
+| 3 | `scripts/03_features.py` | `cache/features.npz` (80 MB: log-mel + MFCC stats) | done, 6 s |
+| 4 | `scripts/04_baseline.py` | `results/04_baseline.{txt,csv}` | done, 1.4 s |
+| 5 | `scripts/05_model_a.py` | `results/05_model_a.*` | next |
+| 6 | `scripts/06_model_b.py` | `results/06_model_b.*` | — |
+| 7 | `scripts/07_search.py` | `results/07_search.csv` | — |
 
-In Colab, every step runs through `notebooks/colab_runner.ipynb`: code from GitHub, outputs to `MyDrive/7deep-2026-artifacts/`.
+`scripts/common.py` owns the folds, the metrics and the leakage assertion, so every
+model is scored on identical folds (D13). Nothing else may build a split.
+
+**Everything runs locally.** PyAV removed the ffmpeg dependency (D14) and the whole
+corpus is 80 MB of cached features, so Colab (D12) is now the fallback for model B
+fine-tuning only, not the critical path.
 
 ## Rules
 
