@@ -1,0 +1,25 @@
+{
+  "manifest_path": "results/01_manifest_kept.csv",
+  "cache_path": "cache/features.npz",
+  "fold_path": "results/03b_folds.csv",
+  "out_dir": "results",
+  "tasks": [
+    "reason"
+  ],
+  "splits": [
+    "grouped",
+    "random"
+  ],
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "epochs": 40,
+  "batch_size": 32,
+  "lr": 0.0003,
+  "weight_decay": 0.01,
+  "dropout": 0.3,
+  "tag": "05_model_a",
+  "curve": false
+}
