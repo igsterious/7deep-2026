@@ -19,15 +19,17 @@ experiment I    grouped split vs random split, on all three tasks. The gap
 WHAT MAKES THE COMPARISON FAIR
 ------------------------------
 Same audio, same features, same folds, same metrics, same model class; only
-the split rule changes. Folds come from common.make_folds so model A and model
-B will later be scored on the identical folds.
+the split rule changes. The folds come from the committed file written by
+03b_make_folds.py, so the baselines and the neural models are scored on
+byte-identical splits on every machine.
 
 The scaler is fitted INSIDE each fold, on the training part only. Fitting it on
 the whole corpus first would leak test statistics into training -- a small leak,
 but one an examiner looks for, and it costs nothing to do correctly.
 
 USAGE
-    python -I scripts/04_baseline.py results/01_manifest_kept.csv cache/features.npz results
+    python -I scripts/04_baseline.py results/01_manifest_kept.csv cache/features.npz \
+        results/03b_folds.csv results
 """
 
 import os
@@ -59,11 +61,15 @@ def load_features(cache_path, frame):
     return cache["mfcc_stats"][rows]
 
 
-def run_cell(frame, features, mode, seed=SEED):
-    """One task x one split mode: fit both baselines over all folds."""
-    folds = common.make_folds(frame, mode, seed=seed)
-    if mode == "grouped":
-        common.check_no_group_leak(frame, folds)
+def run_cell(frame, features, mode, fold_path, seed=SEED):
+    """One split mode: fit both baselines over the committed folds.
+
+    The validation part is folded back into training here: logistic regression
+    has no epochs, so it needs no held-out set to stop on. It must still see
+    exactly the clips the neural model saw, which is why the fold file keeps
+    train and val as separate roles rather than merging them.
+    """
+    folds = common.load_frozen_folds(fold_path, frame, mode)
 
     labels = sorted(frame["y"].unique())
     y = frame["y"].to_numpy()
@@ -71,7 +77,8 @@ def run_cell(frame, features, mode, seed=SEED):
     held_out_true, held_out_pred = [], []
     fit_seconds = 0.0
 
-    for train_idx, test_idx in folds:
+    for train_part, val_part, test_idx in folds:
+        train_idx = np.concatenate([train_part, val_part])
         y_train, y_test = y[train_idx], y[test_idx]
 
         # -- baseline 1: always the most frequent training class -----------
@@ -107,7 +114,7 @@ def run_cell(frame, features, mode, seed=SEED):
     }
 
 
-def main(manifest_path, cache_path, out_dir):
+def main(manifest_path, cache_path, fold_path, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     say = common_report = []
     def line(text=""):
@@ -118,8 +125,7 @@ def main(manifest_path, cache_path, out_dir):
     line("BASELINES AND EXPERIMENT I (split-rule comparison)")
     line("=" * 70)
     line(f"  folds per cell : {common.N_FOLDS}")
-    line(f"  split seed     : {SEED}  (fold variability; seed variability is")
-    line("                   measured separately in the model scripts, D6)")
+    line(f"  folds read from: {fold_path}  (committed; never rebuilt here)")
     line(f"  group unit     : {common.GROUP_COLUMN}")
     line("  metrics        : macro-F1 and balanced accuracy (D7); plain")
     line("                   accuracy shown only beside the majority class")
@@ -139,7 +145,7 @@ def main(manifest_path, cache_path, out_dir):
              f"{'accuracy':>16}")
 
         for mode in common.SPLIT_MODES:
-            result = run_cell(frame, features, mode)
+            result = run_cell(frame, features, mode, fold_path)
             details[(task, mode)] = result
             for model_name in ("majority", "logreg"):
                 s = result[model_name]
@@ -208,7 +214,7 @@ def main(manifest_path, cache_path, out_dir):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         print(__doc__)
         sys.exit(1)
-    main(sys.argv[1], sys.argv[2], sys.argv[3])
+    main(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4])

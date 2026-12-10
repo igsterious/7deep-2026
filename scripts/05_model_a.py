@@ -69,7 +69,6 @@ import common  # noqa: E402
 
 CROP_FRAMES = 501          # 5.0 s at a 10 ms hop
 N_MELS = 64
-VAL_GROUP_FRACTION = 0.15
 
 
 # --------------------------------------------------------------------------
@@ -256,26 +255,11 @@ def train_one_fold(data, train_idx, val_idx, test_idx, n_classes, device,
     }
 
 
-def split_off_validation(frame, train_idx, seed):
-    """Hold out VAL_GROUP_FRACTION of the training APP INSTANCES for early stopping.
-
-    Grouped, not random: a validation set that shares babies with training would
-    pick the epoch that overfits those babies best.
-    """
-    groups = frame.loc[train_idx, common.GROUP_COLUMN].to_numpy()
-    unique = np.unique(groups)
-    rng = np.random.default_rng(seed)
-    rng.shuffle(unique)
-    n_val = max(1, int(round(VAL_GROUP_FRACTION * len(unique))))
-    val_groups = set(unique[:n_val])
-    is_val = np.array([g in val_groups for g in groups])
-    return train_idx[~is_val], train_idx[is_val]
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("manifest_path")
     parser.add_argument("cache_path")
+    parser.add_argument("fold_path", help="results/03b_folds.csv, committed")
     parser.add_argument("out_dir")
     parser.add_argument("--tasks", nargs="+", default=["reason"])
     parser.add_argument("--splits", nargs="+", default=["grouped"])
@@ -317,9 +301,8 @@ def main():
         y = frame["y"].map({l: i for i, l in enumerate(labels)}).to_numpy()
         data = (cache["log_mel"][take], cache["n_frames"][take], y)
 
-        folds = common.make_folds(frame, split, seed=0)
-        train_all, test_idx = folds[0]
-        train_idx, val_idx = split_off_validation(frame, train_all, args.seeds[0])
+        folds = common.load_frozen_folds(args.fold_path, frame, split)
+        train_idx, val_idx, test_idx = folds[0]
         print(f"  curve: {task} / {split} / fold 0 / lr {args.lr}  "
               f"(train {len(train_idx)}, val {len(val_idx)}, test {len(test_idx)})")
 
@@ -346,22 +329,14 @@ def main():
 
         for split in args.splits:
             for seed in args.seeds:
-                folds = common.make_folds(frame, split, seed=0)   # folds fixed
-                if split == "grouped":
-                    common.check_no_group_leak(frame, folds)
+                # The split is read, never built: see common.load_frozen_folds.
+                # The seed below therefore varies only the weight
+                # initialisation and the random crops, not the data.
+                folds = common.load_frozen_folds(args.fold_path, frame, split)
 
                 fold_scores, pooled_true, pooled_pred = [], [], []
                 cost = []
-                for fold_i, (train_all, test_idx) in enumerate(folds):
-                    if split == "grouped":
-                        train_idx, val_idx = split_off_validation(
-                            frame, train_all, seed)
-                    else:
-                        rng = np.random.default_rng(seed)
-                        shuffled = rng.permutation(train_all)
-                        cut = int(round(VAL_GROUP_FRACTION * len(shuffled)))
-                        val_idx, train_idx = shuffled[:cut], shuffled[cut:]
-
+                for fold_i, (train_idx, val_idx, test_idx) in enumerate(folds):
                     result = train_one_fold(
                         data, train_idx, val_idx, test_idx, len(labels),
                         device, seed, args.epochs, args.batch_size, args.lr,

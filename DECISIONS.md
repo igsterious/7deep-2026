@@ -372,6 +372,40 @@ the contrast and the control are what turn it into a measurement.
 
 ---
 
+## D18 — The splits are a committed file, not a function call
+**DECIDED** · 2026-12-10 · Igor
+
+`scripts/03b_make_folds.py` builds the folds once and writes `results/03b_folds.csv`
+(9,280 rows: one per split mode × fold × clip, with the clip's role). It is committed.
+Every other script reads it, and none may build a split of its own.
+
+**Why.** `StratifiedGroupKFold` with a fixed seed is reproducible on one machine but
+not across scikit-learn versions. The same data and the same seed gave **laptop fold 0
+= 604/140/184** and **Colab fold 0 = 658/91/179**. Numbers from the two machines were
+not comparable and nothing in the code said so. Found on 10 Dec by Igor asking whether
+the split had been done, four days before the defence.
+
+**What it also buys.** The seed passed to model A now varies only weight initialisation
+and the random crops — never the data. Fold variability and seed variability are
+therefore separable, which is what requirement 8 asks for.
+
+**Verified.** `scripts/check_splits.py` reads the committed file (not a rebuilt one)
+and checks four things: the fold file and the manifest name the same clips; no app
+instance sits on two sides under the grouped split; every clip is test exactly once;
+every test fold contains all 8 classes. It passes, and it is the first thing to re-run
+before the defence.
+
+**A number worth a slide.** The same check on the random-split control: **87–107 of 379
+app instances appear in both training and test**. That is the leak, counted.
+
+**Defence.** *How do I know your test data was never trained on?* The split is a file
+in the repository with a commit hash, written before any model ran, and a checker that
+reads that file rather than rebuilding it.
+
+**Evidence.** `results/03b_folds.csv`, `scripts/check_splits.py` output
+
+---
+
 ## Licence
 ODbL: attribution in README and report. The corpus README asks users to notify
 `hello@newparentsapps.com` — drafted, not sent. Sending is Igor's call.

@@ -22,12 +22,11 @@ from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
 N_FOLDS = 5
 GROUP_COLUMN = "uuid"          # the app instance -- see D6
 
-# The three tasks over identical audio (D13). 'drop' lists label values that
-# are not classes: 'dk' is the absence of an answer, not a kind of cry.
+# The task: why is the baby crying. 'drop' lists label values that are not
+# classes -- 'dk' ("don't know") is the absence of an answer, not a kind of cry,
+# and 17 % of uploads carry it.
 TASKS = {
     "reason": {"column": "reason", "drop": ["dk"], "role": "headline"},
-    "age":    {"column": "age",    "drop": [],     "role": "contrast"},
-    "gender": {"column": "gender", "drop": [],     "role": "leakage control"},
 }
 
 SPLIT_MODES = {
@@ -54,8 +53,72 @@ def load_task(manifest_path, task):
     return frame
 
 
+def load_frozen_folds(fold_path, frame, mode):
+    """The committed folds, as a list of (train, val, test) position arrays.
+
+    WHY A FILE AND NOT A FUNCTION CALL
+    ----------------------------------
+    StratifiedGroupKFold with a fixed random_state is reproducible on one
+    machine, but not across scikit-learn versions: the laptop and Colab
+    produced different fold boundaries from the same data and the same seed.
+    Numbers from two machines were therefore not comparable, which is the kind
+    of thing you discover at the worst possible moment.
+
+    So the folds are computed ONCE by scripts/03b_make_folds.py, written to a
+    CSV, and committed. Every script reads that file. The split is now an
+    artefact with a commit hash behind it, not a function of the environment.
+
+    The file is long format -- one row per (split mode, fold, clip) with the
+    clip's role -- so it says in plain text where every clip was in every fold,
+    and an examiner can recompute any number from it.
+    """
+    table = pd.read_csv(fold_path)
+    table = table[table["split_mode"] == mode]
+    if table.empty:
+        raise ValueError(f"{fold_path} has no rows for split mode '{mode}'")
+
+    position = {path: i for i, path in enumerate(frame["wav_path"])}
+    folds = []
+    for fold in sorted(table["fold"].unique()):
+        part = table[table["fold"] == fold]
+        parts = {}
+        for role in ("train", "val", "test"):
+            paths = part.loc[part["role"] == role, "wav_path"].tolist()
+            unknown = [p for p in paths if p not in position]
+            if unknown:
+                raise AssertionError(
+                    f"{fold_path}: fold {fold} names {len(unknown)} clip(s) "
+                    f"that are not in the manifest, e.g. {unknown[0]}")
+            parts[role] = np.array([position[p] for p in paths], dtype=int)
+
+        covered = sum(len(v) for v in parts.values())
+        if covered != len(frame):
+            raise AssertionError(
+                f"{fold_path}: fold {fold} covers {covered} clips, "
+                f"manifest has {len(frame)}")
+        folds.append((parts["train"], parts["val"], parts["test"]))
+
+    if mode == "grouped":
+        for i, (train_idx, val_idx, test_idx) in enumerate(folds):
+            groups = {name: set(frame.loc[idx, GROUP_COLUMN])
+                      for name, idx in (("train", train_idx), ("val", val_idx),
+                                        ("test", test_idx))}
+            for a, b in (("train", "test"), ("train", "val"), ("val", "test")):
+                shared = groups[a] & groups[b]
+                if shared:
+                    raise AssertionError(
+                        f"fold {i}: {len(shared)} app instance(s) in both "
+                        f"{a} and {b}")
+    return folds
+
+
 def make_folds(frame, mode, seed=0, n_folds=N_FOLDS):
-    """List of (train_positions, test_positions) for one split mode.
+    """Build folds from scratch. ONLY scripts/03b_make_folds.py should call this.
+
+    Everything else reads the committed file through load_frozen_folds, so that
+    no two runs can disagree about the split. See that function's docstring.
+
+    List of (train_positions, test_positions) for one split mode.
 
     grouped: StratifiedGroupKFold keeps every clip of one app instance inside
              one fold, while keeping the class proportions as even as it can.

@@ -2,8 +2,7 @@
 BASELINES AND EXPERIMENT I (split-rule comparison)
 ======================================================================
   folds per cell : 5
-  split seed     : 0  (fold variability; seed variability is
-                   measured separately in the model scripts, D6)
+  folds read from: results/03b_folds.csv  (committed; never rebuilt here)
   group unit     : uuid
   metrics        : macro-F1 and balanced accuracy (D7); plain
                    accuracy shown only beside the majority class
@@ -15,38 +14,10 @@ TASK: reason  (headline)   n=928  classes=8  groups=379
   grouped   majority      0.111 ±0.001     0.125 ±0.000     0.800 ±0.012
   grouped   logreg        0.093 ±0.019     0.112 ±0.043     0.323 ±0.061
   random    majority      0.111 ±0.000     0.125 ±0.000     0.800 ±0.002
-  random    logreg        0.138 ±0.028     0.211 ±0.060     0.317 ±0.015
+  random    logreg        0.138 ±0.028     0.211 ±0.060     0.318 ±0.014
 
   EXPERIMENT I READING -- random minus grouped macro-F1: +0.045
       grouped 0.093 -> random 0.138
-
-----------------------------------------------------------------------
-TASK: age  (contrast)   n=1122  classes=5  groups=411
-----------------------------------------------------------------------
-  split     model             macro-F1     balanced acc         accuracy
-  grouped   majority      0.108 ±0.000     0.200 ±0.000     0.368 ±0.002
-  grouped   logreg        0.246 ±0.038     0.274 ±0.064     0.281 ±0.030
-  random    majority      0.108 ±0.000     0.200 ±0.000     0.368 ±0.002
-  random    logreg        0.275 ±0.021     0.308 ±0.027     0.311 ±0.022
-
-  EXPERIMENT I READING -- random minus grouped macro-F1: +0.028
-      grouped 0.246 -> random 0.275
-
-----------------------------------------------------------------------
-TASK: gender  (leakage control)   n=1122  classes=2  groups=411
-----------------------------------------------------------------------
-  split     model             macro-F1     balanced acc         accuracy
-  grouped   majority      0.379 ±0.001     0.500 ±0.000     0.610 ±0.003
-  grouped   logreg        0.454 ±0.027     0.455 ±0.026     0.470 ±0.031
-  random    majority      0.379 ±0.001     0.500 ±0.000     0.610 ±0.002
-  random    logreg        0.524 ±0.023     0.529 ±0.022     0.532 ±0.025
-
-  EXPERIMENT I READING -- random minus grouped macro-F1: +0.069
-      grouped 0.454 -> random 0.524
-      This is the leakage control (D5). Infants have no vocal
-      dimorphism, so the grouped number should sit near chance.
-      Whatever the random split adds here is contributor
-      identity, not gender.
 
 ======================================================================
 HEADLINE TASK DETAIL -- reason, grouped split, logistic regression
@@ -59,13 +30,13 @@ HEADLINE TASK DETAIL -- reason, grouped split, logistic regression
       bp   f1=0.000  support=  27   <-- below 30 clips: reported, not claimed
       dc   f1=0.046  support=  38
       ti   f1=0.060  support=  54
-      hu   f1=0.513  support= 742
+      hu   f1=0.512  support= 742
 
   confusion matrix, all folds pooled (rows true, columns predicted):
                pred_bp  pred_bu  pred_ch  pred_dc  pred_hu  pred_lo  pred_sc  pred_ti
       true_bp        0        2        0        5       14        1        2        3
       true_bu        0        1        0        4        8        0        2        2
-      true_ch        2        0        0        1        6        1        1        1
+      true_ch        2        0        0        1        7        1        0        1
       true_dc        2        1        1        4       19        3        1        7
       true_hu       58       34       28      105      284       63       51      119
       true_lo        0        1        2        2        9        4        0        5
@@ -75,6 +46,6 @@ HEADLINE TASK DETAIL -- reason, grouped split, logistic regression
 ======================================================================
 COST
 ======================================================================
-  logistic regression, all 6 cells x 5 folds: 1.4 s total on CPU
+  logistic regression, all 2 cells x 5 folds: 0.4 s total on CPU
   Parameters: 80 features x (classes - 1). The neural models are
   compared against this on quality AND on cost (requirement 9).

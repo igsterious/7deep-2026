@@ -42,13 +42,16 @@ carries the argument.
 | 1 | `scripts/01_convert_audio.py` | `data/wav16k/` (1,126 WAV), `results/01_manifest.csv`, `results/01_measure.txt` | done, 35 s local |
 | 2 | `scripts/02_eda.py` | `results/02_eda.txt`, `results/01_manifest_kept.csv` (1,122), 3 figures | done |
 | 3 | `scripts/03_features.py` | `cache/features.npz` (80 MB: log-mel + MFCC stats) | done, 6 s |
+| 3b | `scripts/03b_make_folds.py` | `results/03b_folds.csv` — **committed**, read by every later step | done |
+| — | `scripts/check_splits.py` | verifies the committed folds; re-run before the defence | passes |
 | 4 | `scripts/04_baseline.py` | `results/04_baseline.{txt,csv}` | done, 1.4 s |
-| 5 | `scripts/05_model_a.py` | `results/05_model_a.*` | next |
+| 5 | `scripts/05_model_a.py` | `results/05_model_a.*` | learning rate chosen (3e-4); full run next |
 | 6 | `scripts/06_model_b.py` | `results/06_model_b.*` | — |
 | 7 | `scripts/07_search.py` | `results/07_search.csv` | — |
 
-`scripts/common.py` owns the folds, the metrics and the leakage assertion, so every
-model is scored on identical folds (D13). Nothing else may build a split.
+`results/03b_folds.csv` owns the folds and `scripts/common.py` owns the metrics, so every
+model is scored on byte-identical splits on every machine (D18). Only `03b_make_folds.py`
+may build a split; everything else reads the committed file.
 
 **Everything runs locally.** PyAV removed the ffmpeg dependency (D14) and the whole
 corpus is 80 MB of cached features, so Colab (D12) is now the fallback for model B
