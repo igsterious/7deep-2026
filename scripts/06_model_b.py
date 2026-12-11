@@ -239,16 +239,24 @@ def main():
                     np.concatenate(pooled_true), np.concatenate(pooled_pred),
                     list(range(len(labels))))
                 table["class"] = [labels[i] for i in table["class"]]
+                # The tag usually names the task already; do not say it twice.
+                stem = (args.tag if args.tag.endswith(args.task)
+                        else f"{args.tag}_{args.task}")
                 table.to_csv(os.path.join(
-                    args.out_dir,
-                    f"{args.tag}_{args.task}_per_class_seed{seed}.csv"),
+                    args.out_dir, f"{stem}_per_class_seed{seed}.csv"),
                     index=False)
 
+    # The file accumulates configurations across runs on purpose (the search
+    # needs that), but re-running the SAME configuration must replace its row
+    # rather than add a second copy -- otherwise a mean over the file silently
+    # double-counts whichever cell was run twice.
+    identity = ["model", "task", "split", "seed"]
     out_csv = os.path.join(args.out_dir, f"{args.tag}.csv")
     existing = pd.read_csv(out_csv) if os.path.exists(out_csv) else None
     frame_out = pd.DataFrame(rows)
     if existing is not None:
         frame_out = pd.concat([existing, frame_out], ignore_index=True)
+    frame_out = frame_out.drop_duplicates(subset=identity, keep="last")
     frame_out.to_csv(out_csv, index=False)
     with open(os.path.join(args.out_dir, f"{args.tag}_config.json"), "w",
               encoding="utf-8") as f:

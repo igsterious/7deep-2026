@@ -29,16 +29,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
 
 GROUP = common.GROUP_COLUMN
-TASK = "reason"
 
 
-def main(manifest_path, fold_path):
-    frame = common.load_task(manifest_path, TASK)
+def main(manifest_path, fold_path, task):
+    frame = common.load_task(manifest_path, task)
     table = pd.read_csv(fold_path)
     problems = []
 
     print("=" * 74)
-    print(f"SPLIT CHECK -- {fold_path}")
+    print(f"SPLIT CHECK -- {fold_path}  (task: {task})")
     print("=" * 74)
     print(f"  manifest : {len(frame)} clips, {frame[GROUP].nunique()} instances, "
           f"{frame['y'].nunique()} classes")
@@ -114,7 +113,10 @@ def main(manifest_path, fold_path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    # manifest folds [task]. The task decides which column is the label, so a
+    # wrong default would check the wrong thing while still printing PASS.
+    if len(sys.argv) not in (3, 4):
         print(__doc__)
         sys.exit(1)
-    sys.exit(main(sys.argv[1], sys.argv[2]))
+    raise SystemExit(main(sys.argv[1], sys.argv[2],
+                          sys.argv[3] if len(sys.argv) == 4 else "reason"))

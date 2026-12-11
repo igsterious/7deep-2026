@@ -41,13 +41,14 @@ carries the argument.
 | 0 | `scripts/00_inspect_corpus.py` | `results/00_corpus_facts.txt` | done |
 | 1 | `scripts/01_convert_audio.py` | `data/wav16k/` (1,126 WAV), `results/01_manifest.csv`, `results/01_measure.txt` | done, 35 s local |
 | 2 | `scripts/02_eda.py` | `results/02_eda.txt`, `results/01_manifest_kept.csv` (1,122), 3 figures | done |
+| 2b | `scripts/02b_kth_label.py` | `results/02b_manifest_quality.csv` (890), `results/02b_kth_label.txt` | done — the expert label layer (D20) |
 | 3 | `scripts/03_features.py` | `cache/features.npz` (80 MB: log-mel + MFCC stats) | done, 6 s |
-| 3b | `scripts/03b_make_folds.py` | `results/03b_folds.csv` — **committed**, read by every later step | done |
+| 3b | `scripts/03b_make_folds.py` | `results/03b_folds.csv`, `results/03b_folds_quality.csv` — **committed**, read by every later step | done, both tasks |
 | — | `scripts/check_splits.py` | verifies the committed folds; re-run before the defence | passes |
-| 4 | `scripts/04_baseline.py` | `results/04_baseline.{txt,csv}` | done, 1.4 s |
-| 5 | `scripts/05_model_a.py` | `results/05_model_a.*`, `results/05_model_a_final.*` | lr 3e-4; epoch selection removed, full re-run running |
+| 4 | `scripts/04_baseline.py` | `results/04_baseline.*`, `results/04_baseline_quality.*` | done, both tasks |
+| 5 | `scripts/05_model_a.py` | `results/05_model_a_final.*`, `results/05_model_a_quality.*` | reason done; quality running |
 | 6a | `scripts/06a_embed_ast.py` | `cache/ast_pad.npz`, `results/06a_embed_ast_pad.txt` | frozen AST, runs once |
-| 6 | `scripts/06_model_b.py` | `results/06_model_b.*` | written; waiting on 6a |
+| 6 | `scripts/06_model_b.py` | `results/06_model_b.*`, `results/06_model_b_quality.*` | done, both tasks |
 | 7 | `scripts/07_search.py` | `results/07_search.csv` | — |
 
 `results/03b_folds.csv` owns the folds and `scripts/common.py` owns the metrics, so every

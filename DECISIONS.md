@@ -465,6 +465,68 @@ representation, fine-tuning would measure memorisation.
 
 ---
 
+## D20 — A second label layer: the expert's verdict, recovered by filename matching
+**DECIDED** · 2026-12-11 · Igor
+
+The corpus ships twice. The two upload buckets hold all 1,128 clips as the parents
+tagged them; `donateacry_corpus_cleaned_and_updated_data` holds the 457 the KTH research
+group kept after listening. The cleaned files kept their original filenames, so matching
+stems recovers a label nobody published as a label: **did an expert accept this
+recording?**
+
+**Why this exists.** The reason task came out at chance (D17, model A 0.108 against a
+0.111 majority baseline, model B 0.093). A negative result is only a measurement if the
+same pipeline can be shown to work on the same audio. This is that demonstration, and it
+costs no new data: identical clips, identical features, identical split unit, identical
+metric — one different label.
+
+**The task.** 890 clips, 457 accept / 433 reject, 374 app instances. Majority share
+0.513, so unlike the reason task (80 % `hu`) the classes are nearly balanced and
+balanced accuracy is readable directly.
+
+**What the label is not.** KTH did not record *why* each clip was dropped: it may be
+silence, room noise, distortion, a non-cry vocalisation, or a cry whose tag they
+disbelieved. So the label means "would an expert accept this recording into a cry
+corpus", not "is this a cry". That has to be said on the slide; the task is still well
+posed, because acceptance is a property of the audio.
+
+**The confound, and how it is removed.** KTH abandoned three parent classes wholesale —
+`dk` (194 clips), `lo` (23), `sc` (15) all kept 0 % — so corpus-wide, "rejected" would
+partly mean "belongs to a class KTH gave up on", a property of the tag rather than of the
+sound. Those three classes are excluded. Within the six KTH retained, acceptance runs
+41 %–59 %, so the parent's tag does not predict the verdict.
+
+**Its own fold file.** `results/03b_folds_quality.csv` (8,900 rows), built by the same
+`03b_make_folds.py` and committed, because the two tasks do not cover the same clips and
+reusing the reason folds would score on clips that were never in them. `check_splits.py`
+passes on it: zero instance overlap under the grouped split, every clip tested once.
+Found while adding it: the checker had the task hardcoded to `reason`, so it was
+validating the new folds against the wrong label column — fixed, and the task is now an
+argument.
+
+**Result.** Grouped split, macro-F1: majority 0.339, MFCC+logreg **0.818 ± 0.025**,
+frozen AST probe **0.889 ± 0.002**. The random-split control adds only +0.011 and +0.019
+here, against +0.045 and +0.031 on the reason task.
+
+**Why that last number matters most.** A careless split inflates a task the model cannot
+learn and barely touches one it can. The leak was filling a vacuum. That is the cleanest
+evidence that the grouped split is doing real work and that the reason result is a
+property of the labels, not a broken pipeline.
+
+**And the pretrained encoder finally earns its keep.** AST beats MFCC statistics by
++0.071 here after matching them exactly (0.093) on the reason task. Pretraining helps
+when there is something in the audio to find.
+
+**Defence.** *Isn't your model just broken?* Same code, same clips, same folds, same
+metric: 0.889 on the expert label, 0.108 on the parent label. The pipeline works; the
+parent's label does not carry the information.
+
+**Evidence.** `scripts/02b_kth_label.py`, `results/02b_kth_label.txt`,
+`results/04_baseline_quality.txt`, `results/06_model_b_quality.csv`,
+`results/05_model_a_quality.csv`
+
+---
+
 ## Licence
 ODbL: attribution in README and report. The corpus README asks users to notify
 `hello@newparentsapps.com` — drafted, not sent. Sending is Igor's call.

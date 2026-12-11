@@ -369,21 +369,29 @@ def main():
                       f"{summary['macro_f1_mean']:.3f} ± {summary['macro_f1_sd']:.3f}"
                       f" | balanced acc {summary['balanced_acc_mean']:.3f}")
 
-                # per-class detail for the headline configuration
-                if task == "reason" and split == "grouped":
+                # per-class detail for every task under the split we believe in
+                if split == "grouped":
                     table = common.per_class_table(
                         np.concatenate(pooled_true), np.concatenate(pooled_pred),
                         list(range(len(labels))))
                     table["class"] = [labels[i] for i in table["class"]]
+                    # The tag usually names the task already; do not say it twice.
+                    stem = (args.tag if args.tag.endswith(task)
+                            else f"{args.tag}_{task}")
                     table.to_csv(os.path.join(
-                        args.out_dir, f"{args.tag}_reason_per_class_seed{seed}.csv"),
+                        args.out_dir, f"{stem}_per_class_seed{seed}.csv"),
                         index=False)
 
+    # The file accumulates configurations across runs on purpose, but
+    # re-running the SAME configuration must replace its row rather than add a
+    # second copy -- otherwise a mean over the file double-counts that cell.
     out_csv = os.path.join(args.out_dir, f"{args.tag}.csv")
     existing = (pd.read_csv(out_csv) if os.path.exists(out_csv) else None)
     frame_out = pd.DataFrame(rows)
     if existing is not None:
         frame_out = pd.concat([existing, frame_out], ignore_index=True)
+    frame_out = frame_out.drop_duplicates(subset=["model", "task", "split",
+                                                  "seed"], keep="last")
     frame_out.to_csv(out_csv, index=False)
 
     with open(os.path.join(args.out_dir, f"{args.tag}_config.json"), "w",

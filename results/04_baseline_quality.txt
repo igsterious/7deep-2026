@@ -1,0 +1,39 @@
+======================================================================
+BASELINES AND EXPERIMENT I (split-rule comparison)
+======================================================================
+  folds per cell : 5
+  folds read from: results/03b_folds_quality.csv  (committed; never rebuilt here)
+  group unit     : uuid
+  metrics        : macro-F1 and balanced accuracy (D7); plain
+                   accuracy shown only beside the majority class
+
+----------------------------------------------------------------------
+TASK: quality  (contrast)   n=890  classes=2  groups=374
+----------------------------------------------------------------------
+  split     model             macro-F1     balanced acc         accuracy
+  grouped   majority      0.339 ±0.001     0.500 ±0.000     0.513 ±0.002
+  grouped   logreg        0.818 ±0.025     0.819 ±0.025     0.818 ±0.025
+  random    majority      0.339 ±0.001     0.500 ±0.000     0.513 ±0.003
+  random    logreg        0.829 ±0.028     0.829 ±0.028     0.829 ±0.027
+
+  EXPERIMENT I READING -- random minus grouped macro-F1: +0.011
+      grouped 0.818 -> random 0.829
+
+======================================================================
+TASK DETAIL -- quality, grouped split, logistic regression
+======================================================================
+  per-class F1 with the support it rests on (D13):
+      reject f1=0.818  support= 433
+      accept f1=0.818  support= 457
+
+  confusion matrix, all folds pooled (rows true, columns predicted):
+                   pred_accept  pred_reject
+      true_accept          365           92
+      true_reject           70          363
+
+======================================================================
+COST
+======================================================================
+  logistic regression, all 2 cells x 5 folds: 0.1 s total on CPU
+  Parameters: 80 features x (classes - 1). The neural models are
+  compared against this on quality AND on cost (requirement 9).

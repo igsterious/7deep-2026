@@ -41,7 +41,10 @@ Under the random split mode the validation part is drawn by clip, to keep the
 control consistently careless.
 
 USAGE
-    python -I scripts/03b_make_folds.py results/01_manifest_kept.csv results/03b_folds.csv
+    python -I scripts/03b_make_folds.py results/01_manifest_kept.csv \
+        results/03b_folds.csv reason
+    python -I scripts/03b_make_folds.py results/02b_manifest_quality.csv \
+        results/03b_folds_quality.csv quality
 """
 
 import os
@@ -53,7 +56,6 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
 
-TASK = "reason"
 FOLD_SEED = 0            # the seed that built this file, recorded in the report
 VAL_SEED = 0
 VAL_FRACTION = 0.15
@@ -79,14 +81,14 @@ def validation_part(frame, train_all, mode, seed):
     return shuffled[cut:], shuffled[:cut]
 
 
-def main(manifest_path, out_path):
-    frame = common.load_task(manifest_path, TASK)
+def main(manifest_path, out_path, task):
+    frame = common.load_task(manifest_path, task)
     rows = []
 
     print("=" * 72)
     print("BUILDING THE SPLITS -- this is the only script that may do this")
     print("=" * 72)
-    print(f"  task {TASK}   clips {len(frame)}   "
+    print(f"  task {task}   clips {len(frame)}   "
           f"instances {frame[common.GROUP_COLUMN].nunique()}   "
           f"classes {frame['y'].nunique()}")
     print(f"  fold seed {FOLD_SEED}   validation seed {VAL_SEED}   "
@@ -129,7 +131,11 @@ def main(manifest_path, out_path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    # The task is the third argument. Each task gets its OWN fold file: the two
+    # tasks do not cover the same clips, so one file could not serve both, and
+    # silently reusing the reason folds would mean scoring on clips that were
+    # never in them.
+    if len(sys.argv) not in (3, 4):
         print(__doc__)
         sys.exit(1)
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) == 4 else "reason")

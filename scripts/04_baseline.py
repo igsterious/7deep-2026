@@ -114,7 +114,7 @@ def run_cell(frame, features, mode, fold_path, seed=SEED):
     }
 
 
-def main(manifest_path, cache_path, fold_path, out_dir):
+def main(manifest_path, cache_path, fold_path, out_dir, task, tag):
     os.makedirs(out_dir, exist_ok=True)
     say = common_report = []
     def line(text=""):
@@ -133,7 +133,7 @@ def main(manifest_path, cache_path, fold_path, out_dir):
     tidy = []
     details = {}
 
-    for task, spec in common.TASKS.items():
+    for task, spec in [(task, common.TASKS[task])]:
         frame = common.load_task(manifest_path, task)
         features = load_features(cache_path, frame)
         line("")
@@ -169,17 +169,12 @@ def main(manifest_path, cache_path, fold_path, out_dir):
              f"{delta:+.3f}")
         line(f"      grouped {grouped['macro_f1_mean']:.3f} -> "
              f"random {random['macro_f1_mean']:.3f}")
-        if task == "gender":
-            line("      This is the leakage control (D5). Infants have no vocal")
-            line("      dimorphism, so the grouped number should sit near chance.")
-            line("      Whatever the random split adds here is contributor")
-            line("      identity, not gender.")
 
     # -- per-class detail for the headline task under the split we believe in
-    headline = details[("reason", "grouped")]
+    headline = details[(task, "grouped")]
     line("")
     line("=" * 70)
-    line("HEADLINE TASK DETAIL -- reason, grouped split, logistic regression")
+    line(f"TASK DETAIL -- {task}, grouped split, logistic regression")
     line("=" * 70)
     table = common.per_class_table(headline["y_true"], headline["y_pred"],
                                    headline["labels"])
@@ -204,8 +199,8 @@ def main(manifest_path, cache_path, fold_path, out_dir):
     line("  Parameters: 80 features x (classes - 1). The neural models are")
     line("  compared against this on quality AND on cost (requirement 9).")
 
-    csv_path = os.path.join(out_dir, "04_baseline.csv")
-    txt_path = os.path.join(out_dir, "04_baseline.txt")
+    csv_path = os.path.join(out_dir, f"{tag}.csv")
+    txt_path = os.path.join(out_dir, f"{tag}.txt")
     pd.DataFrame(tidy).to_csv(csv_path, index=False)
     with open(txt_path, "w", encoding="utf-8") as f:
         f.write("\n".join(common_report) + "\n")
@@ -214,7 +209,11 @@ def main(manifest_path, cache_path, fold_path, out_dir):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 5:
+    # manifest cache folds out_dir [task] [tag]. One task per run, because each
+    # task has its own manifest and its own fold file.
+    if len(sys.argv) not in (5, 6, 7):
         print(__doc__)
         sys.exit(1)
-    main(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4])
+    task = sys.argv[5] if len(sys.argv) > 5 else "reason"
+    tag = sys.argv[6] if len(sys.argv) > 6 else "04_baseline"
+    main(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], task, tag)

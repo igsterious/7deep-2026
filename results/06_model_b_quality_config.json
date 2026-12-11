@@ -1,0 +1,24 @@
+{
+  "manifest_path": "results/02b_manifest_quality.csv",
+  "embed_path": "cache/ast_pad.npz",
+  "fold_path": "results/03b_folds_quality.csv",
+  "out_dir": "results",
+  "task": "quality",
+  "splits": [
+    "grouped",
+    "random"
+  ],
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "head": "linear",
+  "hidden": 128,
+  "dropout": 0.3,
+  "epochs": 60,
+  "batch_size": 32,
+  "lr": 0.001,
+  "weight_decay": 0.01,
+  "tag": "06_model_b_quality"
+}

@@ -1,0 +1,15 @@
+======================================================================
+MODEL A -- small CNN over log-mel, random initialisation
+======================================================================
+  device        : cuda (NVIDIA T550 Laptop GPU)
+  epochs        : 40   batch 32   lr 0.0003   weight decay 0.01   dropout 0.3
+  crop          : 501 frames = 5.0 s   (random in training, centre at test)
+  seeds         : [0, 1, 2]
+    quality grouped  seed 0 fold 0: macro-F1 0.860 (final val 0.848, 47 s)
+    quality grouped  seed 0 fold 1: macro-F1 0.865 (final val 0.840, 52 s)
+    quality grouped  seed 0 fold 2: macro-F1 0.831 (final val 0.858, 76 s)
+    quality grouped  seed 0 fold 3: macro-F1 0.887 (final val 0.892, 75 s)
+    quality grouped  seed 0 fold 4: macro-F1 0.860 (final val 0.806, 50 s)
+  => quality / grouped / seed 0: macro-F1 0.861 ± 0.020 | balanced acc 0.861
+    quality grouped  seed 1 fold 0: macro-F1 0.860 (final val 0.831, 77 s)
+    quality grouped  seed 1 fold 1: macro-F1 0.871 (final val 0.885, 76 s)

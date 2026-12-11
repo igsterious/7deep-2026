@@ -25,8 +25,28 @@ GROUP_COLUMN = "uuid"          # the app instance -- see D6
 # The task: why is the baby crying. 'drop' lists label values that are not
 # classes -- 'dk' ("don't know") is the absence of an answer, not a kind of cry,
 # and 17 % of uploads carry it.
+# Each task carries its own manifest and its own frozen fold file, because the
+# two tasks do not cover the same clips: the reason task drops 'dk', the expert
+# task drops the three classes KTH abandoned (see 02b_kth_label.py). The paths
+# are passed on the command line; these are the defaults every script uses.
 TASKS = {
-    "reason": {"column": "reason", "drop": ["dk"], "role": "headline"},
+    # The headline task: why is the baby crying, as the uploading parent said.
+    # 'dk' ("don't know") is the absence of an answer, not a kind of cry, and
+    # 17 % of uploads carry it.
+    "reason": {
+        "column": "reason", "drop": ["dk"], "role": "headline",
+        "manifest": "results/01_manifest_kept.csv",
+        "folds": "results/03b_folds.csv",
+    },
+    # The contrast task: would an expert accept this recording into a cry
+    # corpus. Same audio, same split unit, same metric -- a label produced by
+    # people who listened, instead of by the parent who uploaded. This is what
+    # makes "the ceiling is in the labels" a measurement and not an excuse.
+    "quality": {
+        "column": "expert_verdict", "drop": [], "role": "contrast",
+        "manifest": "results/02b_manifest_quality.csv",
+        "folds": "results/03b_folds_quality.csv",
+    },
 }
 
 SPLIT_MODES = {

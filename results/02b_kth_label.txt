@@ -1,0 +1,25 @@
+======================================================================
+THE SECOND LABEL LAYER -- did an expert accept this recording?
+======================================================================
+  manifest           : results/01_manifest_kept.csv  (1122 clips)
+  cleaned subset     : data/donateacry_corpus_cleaned_and_updated_data  (458 files)
+  stems matched      : 457
+
+  acceptance rate by the parent's own tag:
+      tag     clips  accepted    rate   kept by KTH?
+      hu        742       382   0.515   yes
+      dk        194         0   0.000   NO -- 0 %, excluded
+      ti         54        24   0.444   yes
+      dc         38        20   0.526   yes
+      bp         27        16   0.593   yes
+      lo         23         0   0.000   NO -- 0 %, excluded
+      bu         17         8   0.471   yes
+      sc         15         0   0.000   NO -- 0 %, excluded
+      ch         12         7   0.583   yes
+
+  the task, after excluding the three abandoned classes:
+      clips           : 890
+      accept          : 457
+      reject          : 433
+      majority share  : 0.513   <- near balanced, unlike the 80 % of the reason task
+      app instances   : 374   <- still the split unit (D6)
