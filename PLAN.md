@@ -6,7 +6,7 @@ Defence **Mon 14 Dec 2026**. This file tracks *what* and *when*; the *why* is in
 
 | # | Requirement | In this project | Status |
 |---|---|---|---|
-| 1 | Topic, dataset, experiment plan | donateacry corpus; reason / age / gender (D1, D13) | ☑ |
+| 1 | Topic, dataset, experiment plan | donateacry corpus; one task: reason for crying (D1, D13) | ☑ |
 | 2 | EDA, correct split, no leakage | `02_eda.py`; grouped k-fold on app instance, asserted in code (D6, D15, D16) | ☑ |
 | 3 | Simple baseline, same metrics | majority class + MFCC statistics → logistic regression, all 3 tasks (D17) | ☑ |
 | 4 | Model A — own design, random init | small CNN over log-mel, random crop augmentation | ☐ |
@@ -45,8 +45,9 @@ carries the argument.
 | 3b | `scripts/03b_make_folds.py` | `results/03b_folds.csv` — **committed**, read by every later step | done |
 | — | `scripts/check_splits.py` | verifies the committed folds; re-run before the defence | passes |
 | 4 | `scripts/04_baseline.py` | `results/04_baseline.{txt,csv}` | done, 1.4 s |
-| 5 | `scripts/05_model_a.py` | `results/05_model_a.*` | learning rate chosen (3e-4); full run next |
-| 6 | `scripts/06_model_b.py` | `results/06_model_b.*` | — |
+| 5 | `scripts/05_model_a.py` | `results/05_model_a.*`, `results/05_model_a_final.*` | lr 3e-4; epoch selection removed, full re-run running |
+| 6a | `scripts/06a_embed_ast.py` | `cache/ast_pad.npz`, `results/06a_embed_ast_pad.txt` | frozen AST, runs once |
+| 6 | `scripts/06_model_b.py` | `results/06_model_b.*` | written; waiting on 6a |
 | 7 | `scripts/07_search.py` | `results/07_search.csv` | — |
 
 `results/03b_folds.csv` owns the folds and `scripts/common.py` owns the metrics, so every

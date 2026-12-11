@@ -206,7 +206,13 @@ def train_one_fold(data, train_idx, val_idx, test_idx, n_classes, device,
                                   weight_decay=weight_decay)
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimiser, T_max=epochs)
 
-    best = {"val_macro_f1": -1.0, "epoch": -1, "state": None}
+    # NO EPOCH SELECTION. We train a fixed number of epochs and keep the last
+    # model. Choosing the best-validation epoch looked careful but was measured
+    # to be harmful: across 15 grouped runs, the validation score at the
+    # selected epoch correlated -0.45 with that model's test score. The
+    # validation set is 97-140 clips over 8 classes, so its peaks are noise,
+    # and picking a peak is fitting that noise. The validation score is still
+    # computed and reported -- it is a diagnostic, not a selector.
     started = time.perf_counter()
 
     for epoch in range(epochs):
@@ -232,13 +238,8 @@ def train_one_fold(data, train_idx, val_idx, test_idx, n_classes, device,
                             "train_macro_f1": train_f1, "val_macro_f1": val_f1})
             print(f"      epoch {epoch:>3}  train {train_f1:.3f}  val {val_f1:.3f}")
 
-        if val_f1 > best["val_macro_f1"]:
-            best = {"val_macro_f1": val_f1, "epoch": epoch,
-                    "state": {k: v.detach().clone()
-                              for k, v in model.state_dict().items()}}
-
     train_seconds = time.perf_counter() - started
-    model.load_state_dict(best["state"])          # the epoch val chose
+    final_val_macro_f1 = val_f1                   # last epoch, not the best one
 
     inference_started = time.perf_counter()
     test_pred = predict(model, loaders["test"], device)
@@ -247,8 +248,7 @@ def train_one_fold(data, train_idx, val_idx, test_idx, n_classes, device,
     return {
         "test_pred": test_pred,
         "test_true": y[test_idx],
-        "best_epoch": best["epoch"],
-        "val_macro_f1": best["val_macro_f1"],
+        "final_val_macro_f1": final_val_macro_f1,
         "train_seconds": train_seconds,
         "inference_clips_per_s": len(test_idx) / max(inference_seconds, 1e-6),
         "n_parameters": count_parameters(model),
@@ -349,8 +349,7 @@ def main():
                     cost.append(result)
                     print(f"    {task:<7} {split:<8} seed {seed} fold {fold_i}: "
                           f"macro-F1 {fold_scores[-1]['macro_f1']:.3f} "
-                          f"(val {result['val_macro_f1']:.3f}, "
-                          f"epoch {result['best_epoch']}, "
+                          f"(final val {result['final_val_macro_f1']:.3f}, "
                           f"{result['train_seconds']:.0f} s)")
 
                 summary = common.summarise(fold_scores)
@@ -362,7 +361,8 @@ def main():
                     "train_seconds_total": float(np.sum([c["train_seconds"] for c in cost])),
                     "inference_clips_per_s": float(np.mean(
                         [c["inference_clips_per_s"] for c in cost])),
-                    "mean_best_epoch": float(np.mean([c["best_epoch"] for c in cost])),
+                    "mean_final_val_macro_f1": float(np.mean(
+                        [c["final_val_macro_f1"] for c in cost])),
                     "device": str(device),
                 })
                 print(f"  => {task} / {split} / seed {seed}: macro-F1 "

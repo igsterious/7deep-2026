@@ -406,6 +406,65 @@ reads that file rather than rebuilding it.
 
 ---
 
+## D19 — Model B is a frozen AST encoder with a linear probe on top
+**DECIDED** · 2026-12-11 · Igor
+
+Model B is `MIT/ast-finetuned-audioset-10-10-0.4593` — the Audio Spectrogram
+Transformer, **86,187,264 parameters**, pretrained on AudioSet (~2 M ten-second
+YouTube clips, 527 sound-event classes). The encoder is **frozen**. The only trained
+part is a single linear layer, 768 → 8, **6,152 parameters**.
+
+**Why AST and not a speech encoder.** The alternative was wav2vec2-base (960 h of adult
+read speech). Its representation is tuned to phonetics, and an infant cry has no
+phonemes. AST was trained to answer *what event is making this sound*, and one of its
+527 labels is "Baby cry, infant cry" — so the encoder provably saw infant crying during
+pretraining. If the reason for a cry is recoverable from sound at all, features good
+enough to find crying in a YouTube soundtrack are the reasonable place to look. A
+negative result from AST therefore says more than a negative result from an encoder that
+had never heard a baby. YAMNet (3.7 M, also AudioSet) was the lighter fallback and was
+not needed.
+
+**Why frozen.** Fine-tuning 86 M parameters on ~740 training clips would memorise them.
+The honest question is what the pretrained representation *already* contains, and a
+linear probe on frozen features is the standard protocol for asking it — which also
+makes the number comparable to how other people report transfer results.
+
+**Why `pooler_output` and not our own pooling.** That vector — the mean of the CLS and
+distillation tokens after the final layer norm — is exactly what AST's own AudioSet
+classifier reads. Taking it reads the representation at the point the pretrained task
+read it, instead of inventing a pooling over the 1,214 patch tokens.
+
+**Two mismatches, stated before they are discovered.**
+1. *Band.* Every clip is forced through a 4 kHz band limit (D14), because native sample
+   rate identifies the platform and platform predicts the label (p = 1.8e-07). AST was
+   pretrained on full-band 16 kHz audio, so its mel bins above 4 kHz now carry only the
+   resampler's floor. We kept the leakage control and accepted the mismatch; the other
+   way round, model B could score on a platform fingerprint.
+2. *Length.* AST expects 10.24 s; our clips are ~7 s. Default `--fill pad` lets AST's own
+   feature extractor pad, which is what it saw on short AudioSet clips. `--fill tile`
+   repeats the clip, which is what model A does. Both are implemented, so the difference
+   is measurable rather than assumed.
+
+**What is shared with the other models on purpose.** The committed folds (D18), the
+metric (D7), inverse-frequency class weighting, no epoch selection, and a scaler fitted
+inside each training fold. **What necessarily differs:** model A sees a fresh random 5 s
+crop every epoch, model B sees one fixed vector per clip, because the encoder ran once.
+That asymmetry favours B on cost and A on augmentation; it belongs in the report, not
+hidden.
+
+**Cost, honestly.** The head trains in seconds, but the encoder forward pass is the real
+inference cost of model B and is reported as such.
+
+**Defence.** *Why this pretrained model?* Because its training labels include infant
+crying, which is the one thing a cry classifier needs its features to be sensitive to.
+*Why didn't you fine-tune it?* 86 M parameters against 740 clips; the probe measures the
+representation, fine-tuning would measure memorisation.
+
+**Evidence.** `scripts/06a_embed_ast.py`, `scripts/06_model_b.py`,
+`results/06a_embed_ast_pad.txt`, `results/06_model_b.csv`
+
+---
+
 ## Licence
 ODbL: attribution in README and report. The corpus README asks users to notify
 `hello@newparentsapps.com` — drafted, not sent. Sending is Igor's call.
