@@ -1,0 +1,8 @@
+encoder              : MIT/ast-finetuned-audioset-10-10-0.4593
+frozen parameters    : 86187264
+embedding            : (1122, 768) float32 (AST pooler_output)
+fill mode            : pad
+device               : cuda
+total seconds        : 2065.0
+throughput           : 0.5 clips/s   <- the real inference cost of model B
+written              : cache/ast_pad.npz (3.2 MB)

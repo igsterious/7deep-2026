@@ -98,6 +98,9 @@ def main():
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--report-dir", default="results",
                         help="where the report goes; cache/ is not committed")
+    parser.add_argument("--limit", type=int, default=0,
+                        help="stop after N clips -- for measuring throughput on "
+                             "an idle GPU, not for producing a usable cache")
     parser.add_argument("--model-name", default=MODEL_NAME)
     parser.add_argument("--device", default=None, help="cuda / cpu / auto")
     args = parser.parse_args()
@@ -105,6 +108,8 @@ def main():
     device = torch.device(args.device if args.device else
                           ("cuda" if torch.cuda.is_available() else "cpu"))
     frame = pd.read_csv(args.manifest_path)
+    if args.limit:
+        frame = frame.iloc[:args.limit].reset_index(drop=True)
 
     print("=" * 70)
     print("MODEL B, STEP 1 -- frozen AST embeddings")
@@ -139,7 +144,10 @@ def main():
     np.savez_compressed(
         args.out_path,
         embedding=embeddings,
-        wav_path=frame["wav_path"].to_numpy(),
+        # .astype("U"): a pandas string column becomes dtype=object, and an
+        # object array can only be read back with allow_pickle=True. Step 3
+        # stores the same column the same way.
+        wav_path=frame["wav_path"].to_numpy().astype("U"),
     )
 
     report = [
@@ -157,7 +165,9 @@ def main():
     print()
     print("\n".join(report))
     os.makedirs(args.report_dir, exist_ok=True)
-    report_path = os.path.join(args.report_dir, f"06a_embed_ast_{args.fill}.txt")
+    suffix = f"_first{args.limit}" if args.limit else ""
+    report_path = os.path.join(
+        args.report_dir, f"06a_embed_ast_{args.fill}{suffix}.txt")
     with open(report_path, "w", encoding="utf-8") as f:
         f.write("\n".join(report) + "\n")
     print(f"written              : {report_path}")
