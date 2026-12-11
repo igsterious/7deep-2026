@@ -1,0 +1,45 @@
+======================================================================
+MODEL A -- small CNN over log-mel, random initialisation
+======================================================================
+  device        : cuda (NVIDIA T550 Laptop GPU)
+  epochs        : 40   batch 32   lr 0.0003   weight decay 0.01   dropout 0.3
+  crop          : 501 frames = 5.0 s   (random in training, centre at test)
+  seeds         : [0, 1, 2]
+    reason  grouped  seed 0 fold 0: macro-F1 0.125 (final val 0.063, 45 s)
+    reason  grouped  seed 0 fold 1: macro-F1 0.096 (final val 0.106, 46 s)
+    reason  grouped  seed 0 fold 2: macro-F1 0.068 (final val 0.064, 48 s)
+    reason  grouped  seed 0 fold 3: macro-F1 0.121 (final val 0.160, 48 s)
+    reason  grouped  seed 0 fold 4: macro-F1 0.111 (final val 0.069, 48 s)
+  => reason / grouped / seed 0: macro-F1 0.104 ± 0.023 | balanced acc 0.135
+    reason  grouped  seed 1 fold 0: macro-F1 0.161 (final val 0.074, 45 s)
+    reason  grouped  seed 1 fold 1: macro-F1 0.109 (final val 0.087, 46 s)
+    reason  grouped  seed 1 fold 2: macro-F1 0.078 (final val 0.057, 47 s)
+    reason  grouped  seed 1 fold 3: macro-F1 0.078 (final val 0.138, 47 s)
+    reason  grouped  seed 1 fold 4: macro-F1 0.180 (final val 0.071, 50 s)
+  => reason / grouped / seed 1: macro-F1 0.121 ± 0.047 | balanced acc 0.157
+    reason  grouped  seed 2 fold 0: macro-F1 0.114 (final val 0.069, 51 s)
+    reason  grouped  seed 2 fold 1: macro-F1 0.092 (final val 0.084, 54 s)
+    reason  grouped  seed 2 fold 2: macro-F1 0.089 (final val 0.096, 52 s)
+    reason  grouped  seed 2 fold 3: macro-F1 0.085 (final val 0.100, 52 s)
+    reason  grouped  seed 2 fold 4: macro-F1 0.118 (final val 0.076, 50 s)
+  => reason / grouped / seed 2: macro-F1 0.099 ± 0.015 | balanced acc 0.147
+    reason  random   seed 0 fold 0: macro-F1 0.198 (final val 0.149, 50 s)
+    reason  random   seed 0 fold 1: macro-F1 0.163 (final val 0.155, 49 s)
+    reason  random   seed 0 fold 2: macro-F1 0.156 (final val 0.115, 119 s)
+    reason  random   seed 0 fold 3: macro-F1 0.227 (final val 0.101, 157 s)
+    reason  random   seed 0 fold 4: macro-F1 0.196 (final val 0.113, 155 s)
+  => reason / random / seed 0: macro-F1 0.188 ± 0.029 | balanced acc 0.271
+    reason  random   seed 1 fold 0: macro-F1 0.161 (final val 0.180, 156 s)
+    reason  random   seed 1 fold 1: macro-F1 0.131 (final val 0.136, 156 s)
+    reason  random   seed 1 fold 2: macro-F1 0.146 (final val 0.066, 156 s)
+    reason  random   seed 1 fold 3: macro-F1 0.140 (final val 0.100, 155 s)
+    reason  random   seed 1 fold 4: macro-F1 0.145 (final val 0.111, 155 s)
+  => reason / random / seed 1: macro-F1 0.145 ± 0.011 | balanced acc 0.215
+    reason  random   seed 2 fold 0: macro-F1 0.156 (final val 0.127, 155 s)
+    reason  random   seed 2 fold 1: macro-F1 0.129 (final val 0.154, 155 s)
+    reason  random   seed 2 fold 2: macro-F1 0.168 (final val 0.066, 156 s)
+    reason  random   seed 2 fold 3: macro-F1 0.206 (final val 0.112, 156 s)
+    reason  random   seed 2 fold 4: macro-F1 0.118 (final val 0.164, 156 s)
+  => reason / random / seed 2: macro-F1 0.155 ± 0.035 | balanced acc 0.223
+
+written: results\05_model_a_final.csv
