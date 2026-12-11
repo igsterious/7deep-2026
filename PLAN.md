@@ -6,33 +6,44 @@ Defence **Mon 14 Dec 2026**. This file tracks *what* and *when*; the *why* is in
 
 | # | Requirement | In this project | Status |
 |---|---|---|---|
-| 1 | Topic, dataset, experiment plan | donateacry corpus; one task: reason for crying (D1, D13) | ☑ |
+| 1 | Topic, dataset, experiment plan | donateacry corpus; two labels on identical audio — the parent's reason and the expert's verdict (D1, D13, D20) | ☑ |
 | 2 | EDA, correct split, no leakage | `02_eda.py`; grouped k-fold on app instance, asserted in code (D6, D15, D16) | ☑ |
-| 3 | Simple baseline, same metrics | majority class + MFCC statistics → logistic regression, all 3 tasks (D17) | ☑ |
-| 4 | Model A — own design, random init | small CNN over log-mel, random crop augmentation | ☐ |
-| 5 | Model B — pretrained, adapted | frozen audio encoder + trained head, frozen vs fine-tuned | ☐ |
-| 6 | Systematic hyperparameter search | on the model A head, logged to CSV | ☐ |
-| 7 | Two targeted experiments, ≥1 beyond the exercises | **I: grouped vs random split — done (D17)**. II: label reliability, reason vs age on identical audio/model/split | ◐ |
-| 8 | ≥3 seeds, mean ± sd | folds done; model seeds pending | ◐ |
-| 9 | Parameters, training time, inference speed, hardware | feature cost and baseline cost measured; model cost pending | ◐ |
+| 3 | Simple baseline, same metrics | majority class + MFCC statistics → logistic regression, both labels (D17, D20) | ☑ |
+| 4 | Model A — own design, random init | small CNN over log-mel, 61,432 params; 0.108 reason / 0.863 expert | ☑ |
+| 5 | Model B — pretrained, adapted | frozen AST (86.2 M) + 6,152-param linear probe; 0.093 reason / 0.889 expert (D19) | ☑ |
+| 6 | Systematic hyperparameter search | `07_search.py`, logged to CSV — **Saturday's only build task** | ☐ |
+| 7 | Two targeted experiments, ≥1 beyond the exercises | **I: grouped vs random split, measured on both labels and all three models (D17).** **II: label reliability — parent's tag vs expert's verdict, identical audio, folds, metric and code (D20).** | ☑ |
+| 8 | ≥3 seeds, mean ± sd | 3 seeds × 5 folds × 2 splits × 2 labels for A and B; seed sd and fold sd reported separately | ☑ |
+| 9 | Parameters, training time, inference speed, hardware | measured for all three models on an idle T550; AST encoder 1.7 clips/s against model A's ~1,050–1,300 | ◐ one table still to assemble |
 | 10 | GitHub repo, README, reproduction steps | this repository | ◐ |
 | 11 | LaTeX report, 5–8 pages | Overleaf, source in `report/` | ☐ |
 | 12 | Presentation, defence, AI-use note | | ☐ |
 
-## Schedule — four days left
+## Schedule — three days left
 
 | Day | Work |
 |---|---|
-| ~~Wed 9 Dec~~ | ~~conversion, EDA, baselines~~ → done Thu 10 Dec instead |
-| Thu 10 Dec | ✔ conversion (local, PyAV), EDA, exclusion rule, feature cache, both baselines, experiment I. **Remaining: model A end to end on one task.** |
-| Fri 11 Dec | Model A on all three tasks + seeds; hyperparameter search; model B frozen. |
-| Sat 12 Dec | Model B fine-tuned; experiment II table; cost measurements. **Experiment freeze in the evening.** |
-| Sun 13 Dec | Report (5–8 pages), README reproduction steps, slides, rehearsal against the Defence lines in DECISIONS.md. |
+| Thu 10 Dec | ✔ conversion (PyAV), EDA, exclusion rule, feature cache, baselines, experiment I, frozen folds. |
+| Fri 11 Dec | ✔ model A re-run without epoch selection; model B (frozen AST + probe); **the expert label layer (D20)** — baseline, A and B on it, 3 seeds, both splits. All six cells measured and committed. |
+| Sat 12 Dec | Hyperparameter search (requirement 6) — cheap now, the AST embeddings are cached. Assemble the single results table (requirement 9). **Experiment freeze in the evening: after that, nothing is measured, only written.** |
+| Sun 13 Dec | Report (5–8 pages), README reproduction steps, slides (~10), AI-use note, rehearsal against the Defence lines in DECISIONS.md. |
 | Mon 14 Dec | Defence. Nothing new gets built. |
 
-If Friday slips, cut model B's fine-tuned arm and report frozen only — D5/D17 say
-fine-tuning 128 minutes of audio will overfit, so the frozen arm is the one that
-carries the argument.
+**The result, as of Friday night.** Macro-F1, grouped 5-fold on app instance, 3 seeds:
+
+| model | trained params | parent's label | expert's label |
+|---|---|---|---|
+| majority | 0 | 0.111 | 0.339 |
+| MFCC → logreg | 728 | 0.093 ± 0.019 | 0.818 ± 0.025 |
+| A: CNN from scratch | 61,432 | 0.108 ± 0.011 | 0.863 ± 0.002 |
+| B: frozen AST + probe | 6,152 (+86.2 M frozen) | 0.093 ± 0.001 | 0.889 ± 0.002 |
+
+Random-split inflation, the leakage control: parent's label +0.045 / +0.054 / +0.031,
+expert's label +0.011 / +0.001 / +0.019. A careless split pays only where the model has
+nothing real to learn.
+
+**Nothing in requirements 1–8 now depends on another measurement.** If Saturday were lost
+entirely, the project still defends itself from the files already committed.
 
 ## Pipeline
 
@@ -46,10 +57,10 @@ carries the argument.
 | 3b | `scripts/03b_make_folds.py` | `results/03b_folds.csv`, `results/03b_folds_quality.csv` — **committed**, read by every later step | done, both tasks |
 | — | `scripts/check_splits.py` | verifies the committed folds; re-run before the defence | passes |
 | 4 | `scripts/04_baseline.py` | `results/04_baseline.*`, `results/04_baseline_quality.*` | done, both tasks |
-| 5 | `scripts/05_model_a.py` | `results/05_model_a_final.*`, `results/05_model_a_quality.*` | reason done; quality running |
+| 5 | `scripts/05_model_a.py` | `results/05_model_a_final.*`, `results/05_model_a_quality.*` | done, both labels |
 | 6a | `scripts/06a_embed_ast.py` | `cache/ast_pad.npz`, `results/06a_embed_ast_pad.txt` | frozen AST, runs once |
 | 6 | `scripts/06_model_b.py` | `results/06_model_b.*`, `results/06_model_b_quality.*` | done, both tasks |
-| 7 | `scripts/07_search.py` | `results/07_search.csv` | — |
+| 7 | `scripts/07_search.py` | `results/07_search.csv` | Saturday |
 
 `results/03b_folds.csv` owns the folds and `scripts/common.py` owns the metrics, so every
 model is scored on byte-identical splits on every machine (D18). Only `03b_make_folds.py`
