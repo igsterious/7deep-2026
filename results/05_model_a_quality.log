@@ -13,3 +13,33 @@ MODEL A -- small CNN over log-mel, random initialisation
   => quality / grouped / seed 0: macro-F1 0.861 ± 0.020 | balanced acc 0.861
     quality grouped  seed 1 fold 0: macro-F1 0.860 (final val 0.831, 77 s)
     quality grouped  seed 1 fold 1: macro-F1 0.871 (final val 0.885, 76 s)
+    quality grouped  seed 1 fold 2: macro-F1 0.831 (final val 0.851, 46 s)
+    quality grouped  seed 1 fold 3: macro-F1 0.887 (final val 0.874, 47 s)
+    quality grouped  seed 1 fold 4: macro-F1 0.866 (final val 0.825, 46 s)
+  => quality / grouped / seed 1: macro-F1 0.863 ± 0.020 | balanced acc 0.863
+    quality grouped  seed 2 fold 0: macro-F1 0.871 (final val 0.848, 46 s)
+    quality grouped  seed 2 fold 1: macro-F1 0.865 (final val 0.831, 47 s)
+    quality grouped  seed 2 fold 2: macro-F1 0.843 (final val 0.850, 46 s)
+    quality grouped  seed 2 fold 3: macro-F1 0.881 (final val 0.882, 46 s)
+    quality grouped  seed 2 fold 4: macro-F1 0.866 (final val 0.815, 46 s)
+  => quality / grouped / seed 2: macro-F1 0.865 ± 0.014 | balanced acc 0.865
+    quality random   seed 0 fold 0: macro-F1 0.860 (final val 0.849, 48 s)
+    quality random   seed 0 fold 1: macro-F1 0.860 (final val 0.831, 45 s)
+    quality random   seed 0 fold 2: macro-F1 0.876 (final val 0.810, 46 s)
+    quality random   seed 0 fold 3: macro-F1 0.865 (final val 0.868, 46 s)
+    quality random   seed 0 fold 4: macro-F1 0.869 (final val 0.887, 47 s)
+  => quality / random / seed 0: macro-F1 0.866 ± 0.007 | balanced acc 0.866
+    quality random   seed 1 fold 0: macro-F1 0.860 (final val 0.877, 46 s)
+    quality random   seed 1 fold 1: macro-F1 0.865 (final val 0.850, 46 s)
+    quality random   seed 1 fold 2: macro-F1 0.865 (final val 0.801, 46 s)
+    quality random   seed 1 fold 3: macro-F1 0.854 (final val 0.877, 46 s)
+    quality random   seed 1 fold 4: macro-F1 0.870 (final val 0.906, 46 s)
+  => quality / random / seed 1: macro-F1 0.863 ± 0.006 | balanced acc 0.863
+    quality random   seed 2 fold 0: macro-F1 0.854 (final val 0.859, 46 s)
+    quality random   seed 2 fold 1: macro-F1 0.848 (final val 0.850, 46 s)
+    quality random   seed 2 fold 2: macro-F1 0.860 (final val 0.809, 46 s)
+    quality random   seed 2 fold 3: macro-F1 0.882 (final val 0.887, 46 s)
+    quality random   seed 2 fold 4: macro-F1 0.875 (final val 0.887, 46 s)
+  => quality / random / seed 2: macro-F1 0.864 ± 0.014 | balanced acc 0.864
+
+written: results\05_model_a_quality.csv
