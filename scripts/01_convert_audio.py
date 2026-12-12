@@ -56,6 +56,7 @@ import collections
 import csv
 import os
 import sys
+import time
 
 import av
 import numpy as np
@@ -194,6 +195,7 @@ def main():
         os.makedirs(os.path.dirname(args.manifest_path) or ".", exist_ok=True)
 
     rows, malformed, unreadable, failed = [], [], [], []
+    started = time.perf_counter()
 
     for platform, bucket in RAW_BUCKETS.items():
         bucket_path = os.path.join(args.data_dir, bucket)
@@ -234,6 +236,14 @@ def main():
             meta["band_limit_hz"] = args.band_limit_hz
             meta["out_duration_s"] = round(n_samples / args.target_rate, 3)
             rows.append(meta)
+
+            # Progress, flushed. Without this the script is silent for its whole
+            # run, and a slow filesystem is indistinguishable from a hang -- which
+            # cost an hour of guessing on Colab, where the output is also piped.
+            if len(rows) % 50 == 0:
+                done = len(rows)
+                rate = done / max(time.perf_counter() - started, 1e-9)
+                print(f"    {done:>5} converted  {rate:>5.1f} clips/s", flush=True)
 
     # -- manifest ----------------------------------------------------------
     if not args.measure_only:
