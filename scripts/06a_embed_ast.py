@@ -107,6 +107,10 @@ def main():
 
     device = torch.device(args.device if args.device else
                           ("cuda" if torch.cuda.is_available() else "cpu"))
+    # Requirement 9 asks for the hardware, and "cuda" is not an answer: the
+    # same script runs at 1.7 clips/s on a T550 and 26.5 on an L4.
+    hardware = (torch.cuda.get_device_name(0) if device.type == "cuda"
+                else "CPU")
     frame = pd.read_csv(args.manifest_path)
     if args.limit:
         frame = frame.iloc[:args.limit].reset_index(drop=True)
@@ -115,7 +119,7 @@ def main():
     print("MODEL B, STEP 1 -- frozen AST embeddings")
     print("=" * 70)
     print(f"  encoder   : {args.model_name}")
-    print(f"  device    : {device}")
+    print(f"  device    : {device} ({hardware})")
     print(f"  clips     : {len(frame)}   fill: {args.fill}   batch {args.batch_size}")
 
     extractor = ASTFeatureExtractor.from_pretrained(args.model_name)
@@ -156,6 +160,7 @@ def main():
         f"embedding            : {embeddings.shape} float32 (AST pooler_output)",
         f"fill mode            : {args.fill}",
         f"device               : {device}",
+        f"hardware             : {hardware}",
         f"total seconds        : {seconds:.1f}",
         f"throughput           : {len(frame) / seconds:.1f} clips/s"
         "   <- the real inference cost of model B",

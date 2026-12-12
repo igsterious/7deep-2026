@@ -153,6 +153,8 @@ def main(features_path, embed_path, out_dir, smoke=False, tag="07_search"):
         A_WIDTHS = ((8, 16, 32, 32), (16, 32, 64, 64))
         B_LEARNING_RATES, B_HEADS, B_WEIGHT_DECAYS, B_EPOCHS = (1e-3,), ("linear",), (1e-2, 1e-1), 3
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    hardware = (torch.cuda.get_device_name(0) if device.type == "cuda"
+                else "CPU")
     model_a = load_module("05_model_a.py", "model_a")
     model_b = load_module("06_model_b.py", "model_b")
     features_cache = np.load(features_path, allow_pickle=False)
@@ -167,7 +169,7 @@ def main(features_path, embed_path, out_dir, smoke=False, tag="07_search"):
     line("=" * 78)
     line("HYPERPARAMETER SEARCH -- selection on validation, test reported after")
     line("=" * 78)
-    line(f"  device        : {device}")
+    line(f"  device        : {device} ({hardware})")
     line(f"  split         : {SPLIT} only (tuning on the random split would be "
          "tuning on the leak)")
     line(f"  seed          : {SEARCH_SEED} during the search; the winner is "
@@ -252,6 +254,7 @@ def main(features_path, embed_path, out_dir, smoke=False, tag="07_search"):
                 "test_macro_f1_sd": float(np.std(test_scores, ddof=1)),
                 "n_parameters": result["n_parameters"],
                 "seconds_5_folds": seconds,
+                "hardware": hardware,
             })
             line(f"  {model_name:<8} {config.label():<58} "
                  f"val {np.mean(val_scores):.3f}  test {np.mean(test_scores):.3f}  "
