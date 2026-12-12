@@ -165,9 +165,12 @@ def predict(model, loader, device):
     return torch.cat(out).numpy()
 
 
+DEFAULT_CHANNELS = (16, 32, 64, 64)
+
+
 def train_one_fold(data, train_idx, val_idx, test_idx, n_classes, device,
                    seed, epochs, batch_size, lr, weight_decay, dropout,
-                   history=None):
+                   history=None, channels=DEFAULT_CHANNELS):
     """Train on train_idx, choose the epoch on val_idx, score test_idx once.
 
     If `history` is a list, the training and validation score after every epoch
@@ -194,7 +197,7 @@ def train_one_fold(data, train_idx, val_idx, test_idx, n_classes, device,
                      train=False), batch_size=64, shuffle=False),
     }
 
-    model = CryCNN(n_classes, dropout=dropout).to(device)
+    model = CryCNN(n_classes, channels=channels, dropout=dropout).to(device)
 
     # inverse-frequency class weights -- macro-F1 is the metric (D7)
     counts = np.bincount(y[train_idx], minlength=n_classes).astype(np.float32)
@@ -269,6 +272,10 @@ def main():
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--weight-decay", type=float, default=1e-2)
     parser.add_argument("--dropout", type=float, default=0.3)
+    parser.add_argument("--channels", type=int, nargs="+",
+                        default=list(DEFAULT_CHANNELS),
+                        help="channels per conv block; width is what the search "
+                             "varies to answer 'was the model too small?'")
     parser.add_argument("--tag", default="05_model_a")
     parser.add_argument("--curve", action="store_true",
                         help="one fold, per-epoch curve, then exit")
@@ -287,6 +294,7 @@ def main():
           f"lr {args.lr}   weight decay {args.weight_decay}   dropout {args.dropout}")
     print(f"  crop          : {CROP_FRAMES} frames = "
           f"{CROP_FRAMES * 160 / 16000:.1f} s   (random in training, centre at test)")
+    print(f"  channels      : {tuple(args.channels)}")
     print(f"  seeds         : {args.seeds}")
 
     # --curve: one fold, one learning rate, the full per-epoch curve. This is
@@ -309,7 +317,8 @@ def main():
         history = []
         train_one_fold(data, train_idx, val_idx, test_idx, len(labels), device,
                        args.seeds[0], args.epochs, args.batch_size, args.lr,
-                       args.weight_decay, args.dropout, history=history)
+                       args.weight_decay, args.dropout, history=history,
+                       channels=tuple(args.channels))
         out = os.path.join(args.out_dir, f"{args.tag}_curve_lr{args.lr}.csv")
         pd.DataFrame(history).to_csv(out, index=False)
         print(f"\nwritten: {out}")
@@ -340,7 +349,8 @@ def main():
                     result = train_one_fold(
                         data, train_idx, val_idx, test_idx, len(labels),
                         device, seed, args.epochs, args.batch_size, args.lr,
-                        args.weight_decay, args.dropout)
+                        args.weight_decay, args.dropout,
+                        channels=tuple(args.channels))
                     fold_scores.append(
                         common.scores(result["test_true"], result["test_pred"],
                                       labels=list(range(len(labels)))))

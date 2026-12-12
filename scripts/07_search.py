@@ -71,11 +71,23 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SEARCH_SEED = 0
 SPLIT = "grouped"
 
-# Model A: learning rate against dropout. With ~600 training clips the
-# regularisation strength is the knob that matters most, and dropout is the one
-# that can be explained in a sentence at the defence.
+# Model A is searched along TWO SLICES through the reported configuration
+# rather than over a full cube:
+#
+#   slice 1  lr x dropout, at the default width   -- how much regularisation?
+#   slice 2  lr x width,   at the default dropout -- was the model too small?
+#
+# Why slices and not 3 x 3 x 3: with five folds, a 27-cell cube would mostly
+# rank noise, and the second slice is the one that answers the obvious
+# objection to a negative result ("you didn't give it enough capacity").
+# 15,354 / 60,658 / 241,122 parameters is a 16x capacity range. The cost of
+# slicing is that an interaction between width and dropout would go unseen --
+# stated in the report rather than quietly ignored.
 A_LEARNING_RATES = (1e-4, 3e-4, 1e-3)
 A_DROPOUTS = (0.1, 0.3, 0.5)
+A_WIDTHS = ((8, 16, 32, 32), (16, 32, 64, 64), (32, 64, 128, 128))
+A_DEFAULT_DROPOUT = 0.3
+A_DEFAULT_WIDTH = (16, 32, 64, 64)       # the width every reported number used
 A_EPOCHS = 40
 
 # Model B's head: learning rate, head shape, weight decay. The encoder is
@@ -133,10 +145,12 @@ def main(features_path, embed_path, out_dir, smoke=False, tag="07_search"):
     os.makedirs(out_dir, exist_ok=True)
     global A_LEARNING_RATES, A_DROPOUTS, A_EPOCHS
     global B_LEARNING_RATES, B_HEADS, B_WEIGHT_DECAYS, B_EPOCHS
+    global A_WIDTHS
     if smoke:
-        # Two tiny configurations per model, two epochs: proves the whole script
-        # runs end to end before it is given real GPU time. Not a result.
+        # A few tiny configurations per model, two epochs: proves the whole
+        # script runs end to end before it is given real GPU time. Not a result.
         A_LEARNING_RATES, A_DROPOUTS, A_EPOCHS = (3e-4,), (0.3, 0.5), 2
+        A_WIDTHS = ((8, 16, 32, 32), (16, 32, 64, 64))
         B_LEARNING_RATES, B_HEADS, B_WEIGHT_DECAYS, B_EPOCHS = (1e-3,), ("linear",), (1e-2, 1e-1), 3
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model_a = load_module("05_model_a.py", "model_a")
@@ -158,8 +172,11 @@ def main(features_path, embed_path, out_dir, smoke=False, tag="07_search"):
          "tuning on the leak)")
     line(f"  seed          : {SEARCH_SEED} during the search; the winner is "
          "re-run with three")
-    line(f"  model A grid  : lr {A_LEARNING_RATES} x dropout {A_DROPOUTS} "
-         f"= {len(A_LEARNING_RATES) * len(A_DROPOUTS)} configurations")
+    line(f"  model A slices: lr {A_LEARNING_RATES} x dropout {A_DROPOUTS} at "
+         f"width {A_DEFAULT_WIDTH}, and lr x width {A_WIDTHS} at dropout "
+         f"{A_DEFAULT_DROPOUT}")
+    line(f"                  (15,354 / 60,658 / 241,122 parameters -- a 16x "
+         "capacity range, so 'the model was too small' is testable)")
     line(f"  model B grid  : lr {B_LEARNING_RATES} x head {B_HEADS} x "
          f"weight decay {B_WEIGHT_DECAYS} = "
          f"{len(B_LEARNING_RATES) * len(B_HEADS) * len(B_WEIGHT_DECAYS)} "
@@ -180,18 +197,27 @@ def main(features_path, embed_path, out_dir, smoke=False, tag="07_search"):
              f"{len(frame)} clips, {n_classes} classes")
         line("-" * 78)
 
-        plans = []
+        # Build the two slices, then drop the duplicate where they cross (the
+        # default dropout at the default width appears in both).
+        unique = {}
         for lr, dropout in itertools.product(A_LEARNING_RATES, A_DROPOUTS):
-            plans.append(("model_a", Config(lr=lr, dropout=dropout,
-                                            epochs=A_EPOCHS, batch_size=32,
-                                            weight_decay=1e-2)))
+            unique.setdefault((lr, dropout, A_DEFAULT_WIDTH), []).append("lr_x_dropout")
+        for lr, width in itertools.product(A_LEARNING_RATES, A_WIDTHS):
+            unique.setdefault((lr, A_DEFAULT_DROPOUT, width), []).append("lr_x_width")
+
+        plans = []
+        for (lr, dropout, width), slices in unique.items():
+            plans.append(("model_a", Config(
+                lr=lr, dropout=dropout, channels="-".join(map(str, width)),
+                epochs=A_EPOCHS, batch_size=32, weight_decay=1e-2,
+                slice="+".join(slices))))
         for lr, head, weight_decay in itertools.product(
                 B_LEARNING_RATES, B_HEADS, B_WEIGHT_DECAYS):
             plans.append(("model_b", Config(lr=lr, head=head,
                                             weight_decay=weight_decay,
                                             epochs=B_EPOCHS, batch_size=32,
                                             hidden=128, dropout=0.3,
-                                            task=task)))
+                                            task=task, slice="head")))
 
         for model_name, config in plans:
             val_scores, test_scores = [], []
@@ -202,7 +228,9 @@ def main(features_path, embed_path, out_dir, smoke=False, tag="07_search"):
                         (log_mel, n_frames, y), train_idx, val_idx, test_idx,
                         n_classes, device, SEARCH_SEED, config["epochs"],
                         config["batch_size"], config["lr"],
-                        config["weight_decay"], config["dropout"])
+                        config["weight_decay"], config["dropout"],
+                        channels=tuple(int(c) for c in
+                                       config["channels"].split("-")))
                 else:
                     result = model_b.train_one_fold(
                         embeddings, y, train_idx, val_idx, test_idx, n_classes,
@@ -222,6 +250,7 @@ def main(features_path, embed_path, out_dir, smoke=False, tag="07_search"):
                 "val_macro_f1_sd": float(np.std(val_scores, ddof=1)),
                 "test_macro_f1_mean": float(np.mean(test_scores)),
                 "test_macro_f1_sd": float(np.std(test_scores, ddof=1)),
+                "n_parameters": result["n_parameters"],
                 "seconds_5_folds": seconds,
             })
             line(f"  {model_name:<8} {config.label():<58} "
@@ -241,7 +270,7 @@ def main(features_path, embed_path, out_dir, smoke=False, tag="07_search"):
         best_test = part.loc[part["test_macro_f1_mean"].idxmax()]
         spearman = part["val_macro_f1_mean"].corr(part["test_macro_f1_mean"],
                                                   method="spearman")
-        keys = [k for k in ("lr", "dropout", "head", "weight_decay")
+        keys = [k for k in ("lr", "dropout", "channels", "head", "weight_decay")
                 if k in part.columns and part[k].notna().any()]
         shown = "  ".join(f"{k}={chosen[k]}" for k in keys)
         line("")
