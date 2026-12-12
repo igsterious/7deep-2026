@@ -374,6 +374,8 @@ def main():
                     "mean_final_val_macro_f1": float(np.mean(
                         [c["final_val_macro_f1"] for c in cost])),
                     "device": str(device),
+                    "hardware": (torch.cuda.get_device_name(0)
+                                 if device.type == "cuda" else "CPU"),
                 })
                 print(f"  => {task} / {split} / seed {seed}: macro-F1 "
                       f"{summary['macro_f1_mean']:.3f} ± {summary['macro_f1_sd']:.3f}"

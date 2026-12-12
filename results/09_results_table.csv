@@ -1,0 +1,13 @@
+model,task,macro_f1_grouped,seed_sd,fold_sd,balanced_acc_grouped,macro_f1_random,leak_delta,n_seeds,n_parameters,n_parameters_frozen,train_seconds_5_folds,inference_clips_per_s,hardware
+majority class,reason,0.111,,0.001,0.125,0.111,-0.0,1,,,,,CPU
+majority class,quality,0.339,,0.001,0.5,0.339,-0.0,1,,,,,CPU
+MFCC stats + logistic regression,reason,0.093,,0.019,0.112,0.138,0.045,1,,,,,CPU
+MFCC stats + logistic regression,quality,0.818,,0.025,0.819,0.829,0.011,1,,,,,CPU
+"A: CNN on log-mel, default",reason,0.108,0.011,0.028,0.147,0.163,0.054,3,61432.0,,242.4,1254.0,NVIDIA T550 Laptop GPU
+"A: CNN on log-mel, default",quality,0.863,0.002,0.018,0.863,0.864,0.001,3,60658.0,,274.1,1048.0,NVIDIA T550 Laptop GPU
+"A: CNN on log-mel, tuned",reason,0.11,0.009,0.021,0.144,0.121,0.011,3,61432.0,,66.8,2262.0,NVIDIA L4
+"A: CNN on log-mel, tuned",quality,0.858,0.005,0.021,0.858,0.87,0.013,3,241122.0,,115.0,1673.0,NVIDIA L4
+B: frozen AST + linear probe,reason,0.093,0.001,0.019,0.143,0.124,0.031,3,6152.0,86187264.0,12.8,278411.0,NVIDIA T550 Laptop GPU
+B: frozen AST + linear probe,quality,0.889,0.002,0.016,0.889,0.907,0.018,3,1538.0,86187264.0,25.6,199253.0,NVIDIA T550 Laptop GPU
+"B: frozen AST + MLP head, tuned",reason,0.151,0.014,0.036,0.154,0.234,0.084,3,99464.0,86187264.0,8.7,508316.0,NVIDIA L4
+"B: frozen AST + MLP head, tuned",quality,0.895,0.002,0.015,0.895,0.912,0.017,3,98690.0,86187264.0,7.9,482126.0,NVIDIA L4

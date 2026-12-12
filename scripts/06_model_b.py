@@ -184,7 +184,8 @@ def main():
     print("=" * 70)
     print("MODEL B -- trained head on frozen AST features")
     print("=" * 70)
-    print(f"  device    : {device}")
+    print(f"  device    : {device} "
+          f"({torch.cuda.get_device_name(0) if device.type == 'cuda' else 'CPU'})")
     print(f"  features  : {features.shape} from {args.embed_path}")
     print(f"  head      : {args.head}"
           + (f" (hidden {args.hidden}, dropout {args.dropout})"
@@ -229,6 +230,8 @@ def main():
                     np.mean([c["final_val_macro_f1"] for c in cost])),
                 "embed_path": os.path.basename(args.embed_path),
                 "device": str(device),
+                "hardware": (torch.cuda.get_device_name(0)
+                             if device.type == "cuda" else "CPU"),
             })
             print(f"  => {args.task} / {split} / seed {seed}: macro-F1 "
                   f"{summary['macro_f1_mean']:.3f} ± {summary['macro_f1_sd']:.3f}"

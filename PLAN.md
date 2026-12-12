@@ -11,10 +11,10 @@ Defence **Mon 14 Dec 2026**. This file tracks *what* and *when*; the *why* is in
 | 3 | Simple baseline, same metrics | majority class + MFCC statistics → logistic regression, both labels (D17, D20) | ☑ |
 | 4 | Model A — own design, random init | small CNN over log-mel, 61,432 params; 0.108 reason / 0.863 expert | ☑ |
 | 5 | Model B — pretrained, adapted | frozen AST (86.2 M) + 6,152-param linear probe; 0.093 reason / 0.889 expert (D19) | ☑ |
-| 6 | Systematic hyperparameter search | `07_search.py`, logged to CSV — **Saturday's only build task** | ☐ |
+| 6 | Systematic hyperparameter search | `07_search.py`: 54 configurations, selection on validation only, winners re-run with 3 seeds (`08_tuned_*`) | ☑ |
 | 7 | Two targeted experiments, ≥1 beyond the exercises | **I: grouped vs random split, measured on both labels and all three models (D17).** **II: label reliability — parent's tag vs expert's verdict, identical audio, folds, metric and code (D20).** | ☑ |
 | 8 | ≥3 seeds, mean ± sd | 3 seeds × 5 folds × 2 splits × 2 labels for A and B; seed sd and fold sd reported separately | ☑ |
-| 9 | Parameters, training time, inference speed, hardware | measured for all three models on an idle T550; AST encoder 1.7 clips/s against model A's ~1,050–1,300 | ◐ one table still to assemble |
+| 9 | Parameters, training time, inference speed, hardware | `09_table.py` assembles `results/09_results_table.md` from the committed CSVs and computes nothing of its own | ☑ |
 | 10 | GitHub repo, README, reproduction steps | this repository | ◐ |
 | 11 | LaTeX report, 5–8 pages | Overleaf, source in `report/` | ☐ |
 | 12 | Presentation, defence, AI-use note | | ☐ |
@@ -60,7 +60,9 @@ entirely, the project still defends itself from the files already committed.
 | 5 | `scripts/05_model_a.py` | `results/05_model_a_final.*`, `results/05_model_a_quality.*` | done, both labels |
 | 6a | `scripts/06a_embed_ast.py` | `cache/ast_pad.npz`, `results/06a_embed_ast_pad.txt` | frozen AST, runs once |
 | 6 | `scripts/06_model_b.py` | `results/06_model_b.*`, `results/06_model_b_quality.*` | done, both tasks |
-| 7 | `scripts/07_search.py` | `results/07_search.csv` | Saturday |
+| 7 | `scripts/07_search.py` | `results/07_search.{csv,txt}`, `07_search_folds.csv` | done, L4 |
+| 8 | (the search winners, re-run) | `results/08_tuned_*` — 3 seeds, both splits | done, L4 |
+| 9 | `scripts/09_table.py` | `results/09_results_table.{md,csv}` | done |
 
 `results/03b_folds.csv` owns the folds and `scripts/common.py` owns the metrics, so every
 model is scored on byte-identical splits on every machine (D18). Only `03b_make_folds.py`
