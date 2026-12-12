@@ -1,0 +1,109 @@
+==============================================================================
+HYPERPARAMETER SEARCH -- selection on validation, test reported after
+==============================================================================
+  device        : cuda
+  split         : grouped only (tuning on the random split would be tuning on the leak)
+  seed          : 0 during the search; the winner is re-run with three
+  model A slices: lr (0.0001, 0.0003, 0.001) x dropout (0.1, 0.3, 0.5) at width (16, 32, 64, 64), and lr x width ((8, 16, 32, 32), (16, 32, 64, 64), (32, 64, 128, 128)) at dropout 0.3
+                  (15,354 / 60,658 / 241,122 parameters -- a 16x capacity range, so 'the model was too small' is testable)
+  model B grid  : lr (0.0003, 0.001, 0.003) x head ('linear', 'mlp') x weight decay (0.01, 0.1) = 12 configurations
+
+------------------------------------------------------------------------------
+TASK: quality  (contrast)   890 clips, 2 classes
+------------------------------------------------------------------------------
+  model_a  lr=0.0001  dropout=0.1  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout val 0.836  test 0.848  (67 s)
+  model_a  lr=0.0001  dropout=0.3  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout+lr_x_width val 0.829  test 0.839  (65 s)
+  model_a  lr=0.0001  dropout=0.5  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout val 0.832  test 0.829  (62 s)
+  model_a  lr=0.0003  dropout=0.1  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout val 0.840  test 0.857  (63 s)
+  model_a  lr=0.0003  dropout=0.3  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout+lr_x_width val 0.845  test 0.861  (64 s)
+  model_a  lr=0.0003  dropout=0.5  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout val 0.840  test 0.852  (63 s)
+  model_a  lr=0.001  dropout=0.1  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout val 0.853  test 0.856  (63 s)
+  model_a  lr=0.001  dropout=0.3  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout+lr_x_width val 0.847  test 0.859  (64 s)
+  model_a  lr=0.001  dropout=0.5  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout val 0.852  test 0.858  (66 s)
+  model_a  lr=0.0001  dropout=0.3  channels=8-16-32-32  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_width val 0.832  test 0.832  (65 s)
+  model_a  lr=0.0001  dropout=0.3  channels=32-64-128-128  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_width val 0.840  test 0.861  (116 s)
+  model_a  lr=0.0003  dropout=0.3  channels=8-16-32-32  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_width val 0.841  test 0.844  (63 s)
+  model_a  lr=0.0003  dropout=0.3  channels=32-64-128-128  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_width val 0.841  test 0.863  (116 s)
+  model_a  lr=0.001  dropout=0.3  channels=8-16-32-32  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_width val 0.848  test 0.853  (61 s)
+  model_a  lr=0.001  dropout=0.3  channels=32-64-128-128  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_width val 0.855  test 0.866  (116 s)
+  model_b  lr=0.0003  head=linear  weight_decay=0.01  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=quality  slice=head val 0.891  test 0.898  (6 s)
+  model_b  lr=0.0003  head=linear  weight_decay=0.1  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=quality  slice=head val 0.891  test 0.898  (6 s)
+  model_b  lr=0.0003  head=mlp  weight_decay=0.01  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=quality  slice=head val 0.905  test 0.894  (8 s)
+  model_b  lr=0.0003  head=mlp  weight_decay=0.1  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=quality  slice=head val 0.905  test 0.894  (8 s)
+  model_b  lr=0.001  head=linear  weight_decay=0.01  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=quality  slice=head val 0.881  test 0.889  (6 s)
+  model_b  lr=0.001  head=linear  weight_decay=0.1  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=quality  slice=head val 0.881  test 0.889  (6 s)
+  model_b  lr=0.001  head=mlp  weight_decay=0.01  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=quality  slice=head val 0.894  test 0.897  (8 s)
+  model_b  lr=0.001  head=mlp  weight_decay=0.1  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=quality  slice=head val 0.894  test 0.898  (8 s)
+  model_b  lr=0.003  head=linear  weight_decay=0.01  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=quality  slice=head val 0.867  test 0.889  (6 s)
+  model_b  lr=0.003  head=linear  weight_decay=0.1  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=quality  slice=head val 0.871  test 0.889  (6 s)
+  model_b  lr=0.003  head=mlp  weight_decay=0.01  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=quality  slice=head val 0.887  test 0.898  (8 s)
+  model_b  lr=0.003  head=mlp  weight_decay=0.1  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=quality  slice=head val 0.898  test 0.891  (8 s)
+
+------------------------------------------------------------------------------
+TASK: reason  (headline)   928 clips, 8 classes
+------------------------------------------------------------------------------
+  model_a  lr=0.0001  dropout=0.1  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout val 0.106  test 0.112  (66 s)
+  model_a  lr=0.0001  dropout=0.3  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout+lr_x_width val 0.099  test 0.108  (66 s)
+  model_a  lr=0.0001  dropout=0.5  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout val 0.113  test 0.122  (66 s)
+  model_a  lr=0.0003  dropout=0.1  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout val 0.092  test 0.109  (65 s)
+  model_a  lr=0.0003  dropout=0.3  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout+lr_x_width val 0.083  test 0.114  (66 s)
+  model_a  lr=0.0003  dropout=0.5  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout val 0.100  test 0.107  (66 s)
+  model_a  lr=0.001  dropout=0.1  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout val 0.103  test 0.125  (65 s)
+  model_a  lr=0.001  dropout=0.3  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout+lr_x_width val 0.092  test 0.110  (66 s)
+  model_a  lr=0.001  dropout=0.5  channels=16-32-64-64  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_dropout val 0.082  test 0.102  (65 s)
+  model_a  lr=0.0001  dropout=0.3  channels=8-16-32-32  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_width val 0.084  test 0.094  (63 s)
+  model_a  lr=0.0001  dropout=0.3  channels=32-64-128-128  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_width val 0.099  test 0.106  (121 s)
+  model_a  lr=0.0003  dropout=0.3  channels=8-16-32-32  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_width val 0.085  test 0.095  (63 s)
+  model_a  lr=0.0003  dropout=0.3  channels=32-64-128-128  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_width val 0.105  test 0.120  (121 s)
+  model_a  lr=0.001  dropout=0.3  channels=8-16-32-32  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_width val 0.091  test 0.103  (63 s)
+  model_a  lr=0.001  dropout=0.3  channels=32-64-128-128  epochs=40  batch_size=32  weight_decay=0.01  slice=lr_x_width val 0.110  test 0.136  (121 s)
+  model_b  lr=0.0003  head=linear  weight_decay=0.01  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=reason  slice=head val 0.073  test 0.078  (6 s)
+  model_b  lr=0.0003  head=linear  weight_decay=0.1  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=reason  slice=head val 0.073  test 0.078  (6 s)
+  model_b  lr=0.0003  head=mlp  weight_decay=0.01  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=reason  slice=head val 0.123  test 0.148  (8 s)
+  model_b  lr=0.0003  head=mlp  weight_decay=0.1  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=reason  slice=head val 0.123  test 0.148  (8 s)
+  model_b  lr=0.001  head=linear  weight_decay=0.01  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=reason  slice=head val 0.102  test 0.093  (6 s)
+  model_b  lr=0.001  head=linear  weight_decay=0.1  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=reason  slice=head val 0.101  test 0.093  (6 s)
+  model_b  lr=0.001  head=mlp  weight_decay=0.01  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=reason  slice=head val 0.134  test 0.166  (8 s)
+  model_b  lr=0.001  head=mlp  weight_decay=0.1  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=reason  slice=head val 0.134  test 0.164  (8 s)
+  model_b  lr=0.003  head=linear  weight_decay=0.01  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=reason  slice=head val 0.128  test 0.127  (6 s)
+  model_b  lr=0.003  head=linear  weight_decay=0.1  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=reason  slice=head val 0.130  test 0.123  (6 s)
+  model_b  lr=0.003  head=mlp  weight_decay=0.01  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=reason  slice=head val 0.124  test 0.142  (8 s)
+  model_b  lr=0.003  head=mlp  weight_decay=0.1  epochs=60  batch_size=32  hidden=128  dropout=0.3  task=reason  slice=head val 0.123  test 0.139  (8 s)
+
+==============================================================================
+SELECTION -- the winner is the best VALIDATION score, not the best test
+==============================================================================
+
+  quality / model_a  (15 configurations)
+      chosen by validation : lr=0.001  dropout=0.3  channels=32-64-128-128  weight_decay=0.01
+      its test score       : 0.866 (validation said 0.855)
+      best test in the grid: 0.866   <- NOT reported as a result; shown to price the discipline
+      cost of honesty      : +0.000
+      val/test rank corr.  : +0.650   <- does validation know anything here?
+
+  quality / model_b  (12 configurations)
+      chosen by validation : lr=0.0003  dropout=0.3  head=mlp  weight_decay=0.01
+      its test score       : 0.894 (validation said 0.905)
+      best test in the grid: 0.898   <- NOT reported as a result; shown to price the discipline
+      cost of honesty      : -0.003
+      val/test rank corr.  : +0.472   <- does validation know anything here?
+
+  reason / model_a  (15 configurations)
+      chosen by validation : lr=0.0001  dropout=0.5  channels=16-32-64-64  weight_decay=0.01
+      its test score       : 0.122 (validation said 0.113)
+      best test in the grid: 0.136   <- NOT reported as a result; shown to price the discipline
+      cost of honesty      : -0.014
+      val/test rank corr.  : +0.718   <- does validation know anything here?
+
+  reason / model_b  (12 configurations)
+      chosen by validation : lr=0.001  dropout=0.3  head=mlp  weight_decay=0.01
+      its test score       : 0.166 (validation said 0.134)
+      best test in the grid: 0.166   <- NOT reported as a result; shown to price the discipline
+      cost of honesty      : +0.000
+      val/test rank corr.  : +0.776   <- does validation know anything here?
+
+  READING: a positive rank correlation means the validation part is
+  informative, so tuning is possible. Near zero or negative means the
+  grid is being ranked by noise -- the honest response is to stop
+  tuning and report the baseline-level score, which is what the
+  parent's reason label gets.
