@@ -2,6 +2,37 @@
 
 One page. Everything here comes from `results/09_results_table.md`.
 
+## The opening 45 seconds (slide 1)
+
+**Frame it as a choice, not an apology: the brief asked for data with real problems, and
+this corpus has five of them at once.**
+
+| class | clips |
+|---|---:|
+| `hu` hungry | **742** |
+| `ti` tired | 54 |
+| `dc` discomfort | 38 |
+| `bp` belly pain | 27 |
+| `lo` lonely | 23 |
+| `bu` needs burping | 17 |
+| `sc` scared | 15 |
+| `ch` cold or hot | 12 |
+
+1. **Massive class imbalance** — 80 % is one class, five classes have under 30 examples.
+   Always answering "hungry" scores **79.6 % accuracy**.
+2. **Self-reported labels** — the corpus README itself calls it the *suspected* reason.
+3. **A grouping unit that leaks** — 86.9 % of clips share a phone with another clip.
+4. **Device heterogeneity** — Android 8 kHz, iOS 16 kHz, and the platform predicts the label.
+5. **Very little data** — 52 minutes of audio in total.
+
+**The line that ties it together:** *"Each of those forced a design decision — macro-F1
+instead of accuracy, class weights in the loss, a grouped split, a 4 kHz band limit, and a
+deliberately small network."*
+
+That sentence is the whole project in one breath, and it tells them every later choice has
+a reason behind it. The imbalance also sets up the result: `hu` is the only class that ever
+works, and the table shows why.
+
 ## Walking them through `defence.ipynb` (10 minutes)
 
 One sentence per section: what the code does, and why it is that way.
