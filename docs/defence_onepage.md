@@ -24,6 +24,9 @@ Imbalance · self-reported labels · a grouping unit that leaks (86.9 %) · 8 kH
 
 Leak (random split adds): parent **up to +0.084** · expert **at most +0.018**.
 
+> *“Macro-F1 asks whether the model works for every class; weighted F1 asks whether it
+> works for most clips — and in this dataset most clips are one class.”*
+
 ## The three questions
 **"0.151 beats 0.111 — isn't that a result?"**
 Per class: 0.871 on `hu`, 0.00–0.19 on the other seven. Balanced accuracy 0.154 vs 0.125 chance. Gap ≈ 2.5 standard errors, no significance test run. The same model gains +0.084 from leakage — four times what it gains honestly.
