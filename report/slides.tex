@@ -1,5 +1,4 @@
-% 7DEEP 2026 -- defence slides. pdflatex, no extra packages beyond beamer.
-% Deliberately plain: Igor talks, the slide holds the evidence he points at.
+% 7DEEP 2026 -- defence slides. pdflatex. 8 slides + 2 backup.
 \documentclass[aspectratio=169,11pt]{beamer}
 
 \usepackage[utf8]{inputenc}
@@ -16,9 +15,9 @@
 \graphicspath{{figures/}{../results/figures/}}
 
 \title{Why is the baby crying?}
-\subtitle{Label quality, not model capacity, is the ceiling}
+\subtitle{A small CNN, two labels, and what the data can actually support}
 \author{Igor [doplň příjmení]}
-\institute{7DEEP --- Deep Learning, semester project}
+\institute{7DEEP --- semester project}
 \date{14 December 2026}
 
 \begin{document}
@@ -26,96 +25,70 @@
 \begin{frame}\titlepage\end{frame}
 
 % ---------------------------------------------------------------- 1
-\begin{frame}{The task, and why the published numbers look good}
-\textbf{donateacry corpus} --- parents record their crying baby in an app and tag
-\emph{why}: hungry, tired, belly pain, needs burping, discomfort, cold/hot, lonely,
-scared.
+\begin{frame}{The task}
+\textbf{donateacry}: 1{,}122 recordings of crying babies, uploaded by parents through a
+phone app. Each parent tagged \textbf{why} --- hungry, tired, belly pain, needs burping,
+discomfort, cold/hot, lonely, scared.
 
-\vspace{1em}
-Published work on this corpus reports accuracy above 80\%. Two reasons it is not what it
-looks like:
+\vspace{0.8em}
+Sound $\rightarrow$ \textbf{log-mel spectrogram} (64 bands, 10\,ms frames) $\rightarrow$ an
+ordinary image CNN.
+
+\vspace{0.8em}
+Two facts that shape everything:
 \begin{itemize}
-  \item \texttt{hungry} is \textbf{742 of 928 clips} --- saying ``hungry'' every time
-        scores 79.6\%.
-  \item The split is usually per clip, and \textbf{86.9\% of clips come from a
-        contributor who uploaded others}: the same baby, same phone, minutes apart, on
-        both sides.
+  \item \texttt{hungry} is \textbf{742 of 928} clips --- always answering ``hungry'' gives
+        \textbf{79.6\,\% accuracy}. So: macro-F1, never accuracy.
+  \item \textbf{86.9\,\%} of clips come from a phone that uploaded more than one. Split per
+        clip and the network recognises the baby, not the cry.
 \end{itemize}
-
-\vspace{1em}
-\textbf{My question.} Can the reason be predicted at all --- and if not, is the limit the
-model or the label?
 \end{frame}
 
 % ---------------------------------------------------------------- 2
-\begin{frame}{Two leakage channels, found before any model ran}
-\begin{columns}
-\begin{column}{0.52\textwidth}
-\textbf{1. Contributor identity.} 1,126 clips, 411 app instances, one instance uploaded
-25. \\[0.4em]
-$\Rightarrow$ grouped 5-fold on the app instance. Under a random split, \textbf{87--107
-instances} sit on both sides.
+\begin{frame}[fragile]{The network --- 61{,}432 parameters}
+\begin{verbatim}
+def conv_block(c_in, c_out):      # x4:  1 -> 16 -> 32 -> 64 -> 64
+    return nn.Sequential(
+        nn.Conv2d(c_in, c_out, 3, padding=1, bias=False),
+        nn.BatchNorm2d(c_out), nn.ReLU(), nn.MaxPool2d(2))
 
-\vspace{1em}
-\textbf{2. The recording device.} Android uploads 8\,kHz AMR, iOS 16\,kHz --- and the
-platform predicts the label ($p = 1.8\times10^{-7}$). \\[0.4em]
-$\Rightarrow$ every clip band limited to 4\,kHz, so iOS loses the band Android never had.
-\end{column}
-\begin{column}{0.46\textwidth}
-\includegraphics[width=\linewidth]{02_platform_confound.png}
-\end{column}
-\end{columns}
+def forward(self, x):             # (B, 1, 64, 501) -> (B, 64, 4, 31)
+    h = self.features(x)
+    mean = h.mean(dim=(2, 3))     # average over the whole clip
+    peak = h.amax(dim=(2, 3))     # the single loudest response
+    return self.head(self.dropout(torch.cat([mean, peak], 1)))
+\end{verbatim}
+
+\vspace{0.3em}
+\textbf{Mean \emph{and} max pooling} --- a cry is a short event inside a longer recording,
+so the peak carries what the average throws away.
+
+\textbf{Small on purpose:} 604 training clips.
 \end{frame}
 
 % ---------------------------------------------------------------- 3
-\begin{frame}{The protocol I can defend line by line}
+\begin{frame}{Three choices I had to make}
 \begin{itemize}
-  \item \textbf{The folds are a committed file}, not a function call. The same seed gave
-        different splits on my laptop and in Colab (different scikit-learn), so
-        \texttt{03b\_folds.csv} is written once, committed, and read by every script.
-  \item \texttt{check\_splits.py} reads \emph{that file} and proves: no instance on two
-        sides, every clip tested exactly once, every class in every test fold.
-  \item \textbf{No epoch is selected on validation.} Within a run, validation and test
-        macro-F1 correlate at $r = -0.45$ --- picking the best epoch picks a worse model.
-        Fixed epoch count, final epoch reported.
-  \item \textbf{Macro-F1 and balanced accuracy}, never plain accuracy.
-  \item \textbf{3 seeds $\times$ 5 folds $\times$ 2 splits $\times$ 2 labels}, seed and
-        fold variance reported separately.
+  \item \textbf{Grouped split, written to a file.} Folds are grouped by phone and committed
+        to \texttt{03b\_folds.csv}; the same seed gave \emph{different} splits on my laptop
+        and in Colab, so the split cannot live in a function call.
+  \item \textbf{Inverse-frequency class weights.} Without them the loss is minimised by
+        answering \texttt{hungry} every time.
+  \item \textbf{No epoch selection.} Validation macro-F1 correlates \textbf{$-0.45$} with
+        test score inside a run --- 140 validation clips over 8 classes is noise. Fixed 40
+        epochs, last model, test set touched once.
 \end{itemize}
 \end{frame}
 
 % ---------------------------------------------------------------- 4
-\begin{frame}{Two models}
-\begin{columns}
-\begin{column}{0.48\textwidth}
-\textbf{Model A --- mine, from scratch}\\[0.3em]
-Small CNN on log-mel: 4 blocks, mean+max pooling, one linear layer.\\
-\textbf{61,432} parameters.\\
-Random 5\,s crop per epoch.
-\end{column}
-\begin{column}{0.48\textwidth}
-\textbf{Model B --- pretrained}\\[0.3em]
-Audio Spectrogram Transformer, AudioSet-pretrained, \textbf{86,187,264 parameters,
-frozen} + a trained head (6\,k--99\,k).\\[0.3em]
-Why AST: one of its 527 pretraining labels is ``Baby cry, infant cry''.\\
-Why frozen: 86\,M parameters against 740 training clips would measure memorisation.
-\end{column}
-\end{columns}
+\begin{frame}{It does not work. Is that the network, or the label?}
+Training loss falls. Test macro-F1 lands at \textbf{0.11} --- what always answering
+``hungry'' scores.
 
-\vspace{1em}
-\textbf{54 configurations} searched, selected on \emph{validation} only. The best test
-score in the grid is printed next to the chosen one: honesty cost at most
-\textbf{0.014} macro-F1.
-\end{frame}
-
-% ---------------------------------------------------------------- 5
-\begin{frame}{The idea that makes a negative result a measurement}
-The corpus ships twice: all 1,128 uploads as the parents tagged them, and the
-\textbf{457 clips a research group kept after listening to every one}.
-
-\vspace{0.6em}
-The kept files still have their original names $\Rightarrow$ matching filename stems
-recovers a second label nobody published: \textbf{did an expert accept this recording?}
+\vspace{0.8em}
+The corpus ships \emph{twice}: all the parent uploads, and the \textbf{457 clips a research
+group kept} after listening to every one. The filenames survived, so matching them recovers
+a second label nobody published: \textbf{did an expert accept this recording?}
 
 \vspace{0.8em}
 \begin{center}\small
@@ -130,146 +103,109 @@ quality --- accept this recording & 2 & 890 & an expert, by listening \\
 \end{center}
 
 \vspace{0.6em}
-Same audio. Same folds. Same metric. Same scripts. \textbf{Only the label changes.}
+\centering Same clips. Same network. Same loop. \textbf{One word changes in the call.}
+\end{frame}
 
-\vspace{0.4em}
-\footnotesize (Three parent classes the group dropped wholesale are excluded, or
-``rejected'' would just mean ``belongs to an abandoned class''.)
+% ---------------------------------------------------------------- 5
+\begin{frame}{The result}
+\begin{center}
+\includegraphics[width=0.95\textwidth]{10_results.png}
+\end{center}
+\vspace{-0.4em}
+\centering\small The network is not broken and not too small. \textbf{The ceiling is the
+label.}
 \end{frame}
 
 % ---------------------------------------------------------------- 6
-\begin{frame}{The result}
-\begin{center}
-\includegraphics[width=0.96\textwidth]{10_results.png}
-\end{center}
-\vspace{-0.3em}
-\begin{center}
-\small Best model: \textbf{0.151} on the parent's label, \textbf{0.895} on the expert's.
-Majority baselines 0.111 and 0.339.
-\end{center}
+\begin{frame}{The experiment I am most pleased with}
+\begin{columns}
+\begin{column}{0.55\textwidth}
+\includegraphics[width=\linewidth]{10_leak.png}
+\end{column}
+\begin{column}{0.43\textwidth}
+Every model trained twice: grouped split, then the random clip-level split that published
+work on this corpus uses.
+
+\vspace{0.8em}
+Parent's label: \textbf{up to $+0.084$}\\
+Expert's label: \textbf{at most $+0.018$}
+
+\vspace{0.8em}
+\textbf{Leakage fills a vacuum.} It inflates the task the network cannot learn and barely
+touches the one it can.
+\end{column}
+\end{columns}
 \end{frame}
 
 % ---------------------------------------------------------------- 7
-\begin{frame}{Experiment I --- what a careless split would have bought}
-\begin{columns}
-\begin{column}{0.56\textwidth}
-\includegraphics[width=\linewidth]{10_leak.png}
-\end{column}
-\begin{column}{0.42\textwidth}
-Every model trained twice: grouped split and random clip-level split.
+\begin{frame}{What else is in the repository}
+\begin{center}\small
+\begin{tabular}{lrr}
+\toprule
+ & parent's label & expert's label \\
+\midrule
+always the majority class & 0.111 & 0.339 \\
+MFCC statistics + logistic regression & 0.093 & 0.818 \\
+\textbf{this CNN} (5 folds $\times$ 3 seeds) & $0.108 \pm 0.011$ & $0.863 \pm 0.002$ \\
+frozen AST (86\,M, pretrained) + head & $\mathbf{0.151 \pm 0.014}$ & $\mathbf{0.895 \pm 0.002}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
 
 \vspace{0.8em}
-Parent's label: \textbf{up to $+0.084$}.\\
-Expert's label: \textbf{at most $+0.018$}.
-
-\vspace{0.8em}
-\textbf{Leakage fills a vacuum.} It inflates the task the model cannot learn and barely
-touches the one it can.
-
-\vspace{0.8em}
-The biggest leak belongs to the \emph{strongest} model on the \emph{weakest} label.
-\end{column}
-\end{columns}
+\begin{itemize}
+  \item 5 folds $\times$ 3 seeds $\times$ 2 splits, seed and fold variance reported apart.
+  \item 54 hyperparameter configurations, chosen on \emph{validation} only --- that
+        discipline cost at most \textbf{0.014} macro-F1.
+  \item \texttt{DECISIONS.md}: 22 entries, each with the question an examiner would ask.
+\end{itemize}
 \end{frame}
 
 % ---------------------------------------------------------------- 8
-\begin{frame}{Why I do not claim 0.151 as a success}
-\begin{columns}
-\begin{column}{0.56\textwidth}
-\includegraphics[width=\linewidth]{10_per_class.png}
-\end{column}
-\begin{column}{0.42\textwidth}
-\begin{itemize}
-  \item One class works (\texttt{hungry}, $n=742$), seven do not.
-  \item Balanced accuracy \textbf{0.154} vs chance \textbf{0.125}.
-  \item Gap to baseline $\approx 2.5$ standard errors --- \textbf{no significance test
-        run}.
-  \item The same model gains \textbf{$+0.084$ from leakage}: four times what it gains
-        honestly.
-\end{itemize}
-\end{column}
-\end{columns}
-\end{frame}
-
-% ---------------------------------------------------------------- 9
 \begin{frame}{Conclusion}
 \begin{enumerate}
-  \item The parent's reason tag is \textbf{barely above its baseline} under an honest
-        split, and only on the majority class.
-  \item \textbf{The pipeline is not the problem}: the same code, the same clips, the same
-        folds reach \textbf{0.895} on an expert's verdict.
-  \item \textbf{The ceiling is the label.} The parent tags what they believe is wrong,
-        before they find out.
-  \item A clip-level split would have hidden all of this --- it adds most exactly where
-        there is nothing to learn.
+  \item A small CNN on spectrograms \textbf{cannot} predict why a baby is crying from the
+        parent's tag --- it stays at the majority baseline.
+  \item The \textbf{same network, same clips, same code} reaches \textbf{0.86} on an
+        expert's verdict. So the pipeline, the architecture and the data are adequate.
+  \item \textbf{The ceiling is the label.} A parent tags what they believe is wrong, before
+        they find out.
+  \item A clip-level split would have hidden all of it.
 \end{enumerate}
 
 \vspace{0.8em}
-\textbf{What I would do next:} not a bigger model --- a re-labelling study. Two experts
-tag the same 200 clips with the reason; their agreement is the real ceiling.
+\centering \textbf{Next:} not a bigger model --- two experts tagging the same 200 clips, to
+measure the real ceiling.
 \end{frame}
 
 % ---------------------------------------------------------------- backup
 \appendix
-\begin{frame}{Backup --- the full table}
-\centering\tiny
-\begin{tabular}{lrrrr}
-\toprule
-& trained params & macro-F1 & bal.\ acc & leak \\
-\midrule
-\multicolumn{5}{l}{\textbf{parent's label, 8 classes}}\\
-majority class & --- & 0.111 & 0.125 & $-0.000$ \\
-MFCC + logistic regression & --- & 0.093 & 0.112 & $+0.045$ \\
-A: CNN, default & 61,432 & $0.108 \pm 0.011$ & 0.147 & $+0.054$ \\
-A: CNN, tuned & 61,432 & $0.110 \pm 0.009$ & 0.144 & $+0.011$ \\
-B: AST + linear probe & 6,152 & $0.093 \pm 0.001$ & 0.143 & $+0.031$ \\
-B: AST + MLP, tuned & 99,464 & $\mathbf{0.151 \pm 0.014}$ & 0.154 & $+0.084$ \\
-\midrule
-\multicolumn{5}{l}{\textbf{expert's label, 2 classes}}\\
-majority class & --- & 0.339 & 0.500 & $-0.000$ \\
-MFCC + logistic regression & --- & 0.818 & 0.819 & $+0.011$ \\
-A: CNN, default & 60,658 & $0.863 \pm 0.002$ & 0.863 & $+0.001$ \\
-A: CNN, tuned & 241,122 & $0.858 \pm 0.005$ & 0.858 & $+0.013$ \\
-B: AST + linear probe & 1,538 & $0.889 \pm 0.002$ & 0.889 & $+0.018$ \\
-B: AST + MLP, tuned & 98,690 & $\mathbf{0.895 \pm 0.002}$ & 0.895 & $+0.017$ \\
-\bottomrule
-\end{tabular}
-\end{frame}
-
-\begin{frame}{Backup --- cost, and the honest inference number}
+\begin{frame}{Backup --- cost}
 \centering\small
 \begin{tabular}{llrr}
 \toprule
 model & label & train s / 5 folds & inference clips/s \\
 \midrule
-A: CNN, default (T550) & reason & 242 & 1,254 \\
-A: CNN, tuned (L4) & reason & 67 & 2,262 \\
-B: AST head only (L4) & reason & 9 & 508,316 \\
+CNN, default (T550) & reason & 242 & 1{,}254 \\
+CNN, tuned (L4) & reason & 67 & 2{,}262 \\
+AST head only (L4) & reason & 9 & 508{,}316 \\
 \bottomrule
 \end{tabular}
 
 \vspace{1em}
-Model B's head is effectively free --- which is why that number is absurd. Every clip
-must first pass the frozen encoder:
-
-\vspace{0.5em}
-\textbf{1.7 clips/s} on the laptop T550, \textbf{26.5 clips/s} on a Colab L4.
-
-\vspace{1em}
-Model A, at 61\,k parameters, is the only one of the two that would run on a phone.
+The AST head is effectively free --- which is why that last number is absurd. Every clip
+must first pass the frozen encoder: \textbf{1.7 clips/s} on the laptop, \textbf{26.5} on an
+L4. The 61\,k-parameter CNN is the only one of the two that would run on a phone.
 \end{frame}
 
 \begin{frame}{Backup --- threats to validity}
 \begin{itemize}
-  \item The expert's verdict means ``acceptable recording'', not ``is a cry'': the group
-        did not record \emph{why} they dropped a clip.
+  \item The expert's verdict means ``acceptable recording'', not ``is a cry'': the group did
+        not record \emph{why} they dropped a clip.
   \item The two tasks cover 928 and 890 clips --- overlapping, not identical.
-  \item No significance test anywhere. The difference that carries the conclusion is
-        $0.15$ vs $0.90$.
-  \item Model A gets a random crop every epoch; model B gets one fixed vector --- the
-        encoder ran once.
-  \item The 4\,kHz band limit is a mismatch for AST, which was pretrained full-band. Model
-        B's numbers are a lower bound.
+  \item No significance test. The difference carrying the conclusion is $0.11$ vs $0.86$.
+  \item Everything is band limited to 4\,kHz to kill the platform confound, which also
+        costs the pretrained encoder half its input range.
   \item One corpus, self-selected contributors.
 \end{itemize}
 \end{frame}
