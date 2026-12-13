@@ -15,9 +15,9 @@ Defence **Mon 14 Dec 2026**. This file tracks *what* and *when*; the *why* is in
 | 7 | Two targeted experiments, ≥1 beyond the exercises | **I: grouped vs random split, measured on both labels and all three models (D17).** **II: label reliability — parent's tag vs expert's verdict, identical audio, folds, metric and code (D20).** | ☑ |
 | 8 | ≥3 seeds, mean ± sd | 3 seeds × 5 folds × 2 splits × 2 labels for A and B; seed sd and fold sd reported separately | ☑ |
 | 9 | Parameters, training time, inference speed, hardware | `09_table.py` assembles `results/09_results_table.md` from the committed CSVs and computes nothing of its own | ☑ |
-| 10 | GitHub repo, README, reproduction steps | this repository | ◐ |
-| 11 | LaTeX report, 5–8 pages | Overleaf, source in `report/` | ☐ |
-| 12 | Presentation, defence, AI-use note | | ☐ |
+| 10 | GitHub repo, README, reproduction steps | this repository; every step of the pipeline listed in order and checked against the scripts' own CLI | ☑ |
+| 11 | LaTeX report, 5–8 pages | `report/main.tex` — pdflatex, no bibtex run needed; figures in `report/figures/` | ☑ |
+| 12 | Presentation, defence, AI-use note | `report/slides.tex` — 10 slides + 3 backup; AI-use note in README and in the report's last section | ◐ defence Monday |
 
 ## Schedule — three days left
 
@@ -25,25 +25,23 @@ Defence **Mon 14 Dec 2026**. This file tracks *what* and *when*; the *why* is in
 |---|---|
 | Thu 10 Dec | ✔ conversion (PyAV), EDA, exclusion rule, feature cache, baselines, experiment I, frozen folds. |
 | Fri 11 Dec | ✔ model A re-run without epoch selection; model B (frozen AST + probe); **the expert label layer (D20)** — baseline, A and B on it, 3 seeds, both splits. All six cells measured and committed. |
-| Sat 12 Dec | Hyperparameter search (requirement 6) — cheap now, the AST embeddings are cached. Assemble the single results table (requirement 9). **Experiment freeze in the evening: after that, nothing is measured, only written.** |
-| Sun 13 Dec | Report (5–8 pages), README reproduction steps, slides (~10), AI-use note, rehearsal against the Defence lines in DECISIONS.md. |
+| Sat 12 Dec | ✔ hyperparameter search on an L4 (54 configurations, D21), the winners re-run with 3 seeds, the single results table. **Experiment freeze.** |
+| Sun 13 Dec | ✔ figures (`10_figures.py`), README rewritten to the final state, D21 and D22, report (`report/main.tex`), slides (`report/slides.tex`), split checker re-run (`results/11_check_splits.txt`). **The planned AST fine-tune was dropped: the freeze held and nothing new was measured.** |
 | Mon 14 Dec | Defence. Nothing new gets built. |
 
-**The result, as of Friday night.** Macro-F1, grouped 5-fold on app instance, 3 seeds:
+**The final result.** Macro-F1, grouped 5-fold on app instance, 3 seeds — the full
+table with balanced accuracy, leak deltas and cost is `results/09_results_table.md`:
 
 | model | trained params | parent's label | expert's label |
 |---|---|---|---|
-| majority | 0 | 0.111 | 0.339 |
-| MFCC → logreg | 728 | 0.093 ± 0.019 | 0.818 ± 0.025 |
-| A: CNN from scratch | 61,432 | 0.108 ± 0.011 | 0.863 ± 0.002 |
-| B: frozen AST + probe | 6,152 (+86.2 M frozen) | 0.093 ± 0.001 | 0.889 ± 0.002 |
+| majority | — | 0.111 | 0.339 |
+| MFCC → logreg | — | 0.093 | 0.818 |
+| A: CNN from scratch, tuned | 61,432 / 241,122 | 0.110 ± 0.009 | 0.858 ± 0.005 |
+| B: frozen AST + MLP head, tuned | 99,464 / 98,690 (+86.2 M frozen) | **0.151 ± 0.014** | **0.895 ± 0.002** |
 
-Random-split inflation, the leakage control: parent's label +0.045 / +0.054 / +0.031,
-expert's label +0.011 / +0.001 / +0.019. A careless split pays only where the model has
-nothing real to learn.
-
-**Nothing in requirements 1–8 now depends on another measurement.** If Saturday were lost
-entirely, the project still defends itself from the files already committed.
+Random-split inflation, the leakage control: up to +0.084 on the parent's label, at most
++0.018 on the expert's. A careless split pays only where the model has nothing real to
+learn (D22).
 
 ## Pipeline
 

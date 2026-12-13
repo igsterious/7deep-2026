@@ -18,7 +18,7 @@ columns is who produced the label:
 
 | label | classes | clips | majority macro-F1 | who labelled it |
 |---|---|---|---|---|
-| **reason** — why the baby cries | 8 | 1,122 | 0.111 | the parent, in the app, as a guess |
+| **reason** — why the baby cries | 8 | 928 | 0.111 | the parent, in the app, as a guess |
 | **quality** — accept this recording | 2 | 890 | 0.339 | the KTH research group, by listening |
 
 The second label is not shipped as a label: it is recovered by matching filenames against
@@ -67,28 +67,36 @@ Steps run in order; every one writes into `results/` and nothing is typed by han
 python -I scripts/00_inspect_corpus.py data
 python -I scripts/01_convert_audio.py data data/wav16k results/01_manifest.csv
 python -I scripts/02_eda.py results/01_manifest.csv results results/figures
-python -I scripts/02b_kth_label.py results/01_manifest_kept.csv data results
+python -I scripts/02b_kth_label.py results/01_manifest_kept.csv data/donateacry_corpus_cleaned_and_updated_data results
 
 # 3    log-mel + MFCC statistics cache; verify the committed folds
 python -I scripts/03_features.py results/01_manifest_kept.csv cache/features.npz
-python -I scripts/check_splits.py reason  results/01_manifest_kept.csv    results/03b_folds.csv
-python -I scripts/check_splits.py quality results/02b_manifest_quality.csv results/03b_folds_quality.csv
+python -I scripts/check_splits.py results/01_manifest_kept.csv     results/03b_folds.csv         reason
+python -I scripts/check_splits.py results/02b_manifest_quality.csv results/03b_folds_quality.csv quality
 
 # 4    baselines, both labels
 python -I scripts/04_baseline.py results/01_manifest_kept.csv     cache/features.npz results/03b_folds.csv         results reason  04_baseline
 python -I scripts/04_baseline.py results/02b_manifest_quality.csv cache/features.npz results/03b_folds_quality.csv results quality 04_baseline_quality
 
 # 5    model A, both labels, 3 seeds, both splits
-python -I scripts/05_model_a.py results/01_manifest_kept.csv     cache/features.npz results/03b_folds.csv         results --task reason  --tag 05_model_a_final --splits grouped random --seeds 0 1 2
-python -I scripts/05_model_a.py results/02b_manifest_quality.csv cache/features.npz results/03b_folds_quality.csv results --task quality --tag 05_model_a_quality --splits grouped random --seeds 0 1 2
+python -I scripts/05_model_a.py results/01_manifest_kept.csv     cache/features.npz results/03b_folds.csv         results --tasks reason  --tag 05_model_a_final   --splits grouped random --seeds 0 1 2 --epochs 40
+python -I scripts/05_model_a.py results/02b_manifest_quality.csv cache/features.npz results/03b_folds_quality.csv results --tasks quality --tag 05_model_a_quality --splits grouped random --seeds 0 1 2 --epochs 40
 
 # 6    model B: run the frozen encoder once, then train heads on the cached vectors
 python -I scripts/06a_embed_ast.py results/01_manifest_kept.csv cache/ast_pad.npz --fill pad
 python -I scripts/06_model_b.py results/01_manifest_kept.csv     cache/ast_pad.npz results/03b_folds.csv         results --task reason  --splits grouped random --seeds 0 1 2
 python -I scripts/06_model_b.py results/02b_manifest_quality.csv cache/ast_pad.npz results/03b_folds_quality.csv results --task quality --splits grouped random --seeds 0 1 2
 
-# 7-10 hyperparameter search, the winners re-run with 3 seeds, the table, the figures
-python -I scripts/07_search.py results cache/features.npz cache/ast_pad.npz
+# 7    the hyperparameter search: 54 configurations, chosen on validation only
+python -I scripts/07_search.py cache/features.npz cache/ast_pad.npz results
+
+# 8    the four winners, re-run with three seeds (the settings come from step 7)
+python -I scripts/05_model_a.py results/01_manifest_kept.csv     cache/features.npz results/03b_folds.csv         results --tasks reason  --tag 08_tuned_model_a_reason  --splits grouped random --seeds 0 1 2 --epochs 40 --lr 1e-4 --dropout 0.5 --channels 16 32 64 64
+python -I scripts/05_model_a.py results/02b_manifest_quality.csv cache/features.npz results/03b_folds_quality.csv results --tasks quality --tag 08_tuned_model_a_quality --splits grouped random --seeds 0 1 2 --epochs 40 --lr 1e-3 --dropout 0.3 --channels 32 64 128 128
+python -I scripts/06_model_b.py results/01_manifest_kept.csv     cache/ast_pad.npz results/03b_folds.csv         results --task reason  --tag 08_tuned_model_b_reason  --splits grouped random --seeds 0 1 2 --head mlp --lr 1e-3 --weight-decay 1e-2
+python -I scripts/06_model_b.py results/02b_manifest_quality.csv cache/ast_pad.npz results/03b_folds_quality.csv results --task quality --tag 08_tuned_model_b_quality --splits grouped random --seeds 0 1 2 --head mlp --lr 3e-4 --weight-decay 1e-2
+
+# 9-10 the one results table and the figures, assembled from the committed CSVs
 python -I scripts/09_table.py results
 python -I scripts/10_figures.py results results/figures
 ```

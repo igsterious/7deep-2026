@@ -1,0 +1,59 @@
+check_splits.py -- run 2026-12-13T17:48Z, before the defence
+
+### TASK reason  (results/01_manifest_kept.csv, results/03b_folds.csv)
+==========================================================================
+SPLIT CHECK -- results/03b_folds.csv  (task: reason)
+==========================================================================
+  manifest : 928 clips, 379 instances, 8 classes
+  fold file: 9280 rows, modes ['grouped', 'random']
+  same clips in both                   : YES
+
+  grouped
+      fold   train   val  test |  instances tr/val/te | overlaps tr-te tr-val val-te | classes in test
+         0     604   140   184 |   256/45 /78   |           0      0      0 |       8 of 8
+         1     629   109   190 |   258/46 /75   |           0      0      0 |       8 of 8
+         2     645    98   185 |   256/45 /78   |           0      0      0 |       8 of 8
+         3     628   115   185 |   259/46 /74   |           0      0      0 |       8 of 8
+         4     647    97   184 |   259/46 /74   |           0      0      0 |       8 of 8
+      every clip is test exactly once  : YES
+
+  random
+      fold   train   val  test |  instances tr/val/te | overlaps tr-te tr-val val-te | classes in test
+         0     631   111   186 |   313/85 /136  |          87     64     23 |       8 of 8
+         1     631   111   186 |   320/93 /145  |         107     68     38 |       8 of 8
+         2     631   111   186 |   312/90 /139  |          98     61     35 |       8 of 8
+         3     632   111   185 |   310/92 /148  |          99     64     38 |       8 of 8
+         4     632   111   185 |   324/90 /137  |         104     60     35 |       8 of 8
+      every clip is test exactly once  : YES
+
+  PASS -- the committed splits are complete, disjoint by app
+  instance under the grouped mode, and test every clip once.
+
+### TASK quality (results/02b_manifest_quality.csv, results/03b_folds_quality.csv)
+==========================================================================
+SPLIT CHECK -- results/03b_folds_quality.csv  (task: quality)
+==========================================================================
+  manifest : 890 clips, 374 instances, 2 classes
+  fold file: 8900 rows, modes ['grouped', 'random']
+  same clips in both                   : YES
+
+  grouped
+      fold   train   val  test |  instances tr/val/te | overlaps tr-te tr-val val-te | classes in test
+         0     599   113   178 |   249/44 /81   |           0      0      0 |       2 of 2
+         1     620    92   178 |   265/47 /62   |           0      0      0 |       2 of 2
+         2     584   128   178 |   251/44 /79   |           0      0      0 |       2 of 2
+         3     601   112   177 |   258/45 /71   |           0      0      0 |       2 of 2
+         4     608   103   179 |   249/44 /81   |           0      0      0 |       2 of 2
+      every clip is test exactly once  : YES
+
+  random
+      fold   train   val  test |  instances tr/val/te | overlaps tr-te tr-val val-te | classes in test
+         0     605   107   178 |   303/85 /144  |         100     50     29 |       2 of 2
+         1     605   107   178 |   306/91 /137  |          95     61     33 |       2 of 2
+         2     605   107   178 |   318/87 /126  |          89     61     30 |       2 of 2
+         3     605   107   178 |   315/86 /138  |          93     60     39 |       2 of 2
+         4     605   107   178 |   303/89 /146  |          98     63     36 |       2 of 2
+      every clip is test exactly once  : YES
+
+  PASS -- the committed splits are complete, disjoint by app
+  instance under the grouped mode, and test every clip once.

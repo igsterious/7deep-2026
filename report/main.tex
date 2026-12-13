@@ -1,0 +1,442 @@
+% 7DEEP 2026 -- semester project report.
+% Compiles with pdflatex (Overleaf default). No bibtex run needed:
+% the bibliography is a plain thebibliography environment at the end.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}{../results/figures/}}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.35em}
+
+\title{Why is the baby crying?\\
+\large Label quality, not model capacity, is the ceiling on infant cry classification}
+\author{Igor [doplň příjmení] \\ \small 7DEEP --- Deep Learning, semester project}
+\date{14 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+A parent using the Donate-a-Cry app tags each recording with the reason they believe
+their baby is crying. I ask whether that reason can be predicted from the audio, and
+--- when it cannot --- whether the limit is the model or the label. Two labels are
+placed on \emph{identical} audio, with identical folds, metric and code: the parent's
+reason tag (8 classes) and a verdict recovered from the subset a research group kept
+after listening to every clip (accept / reject). A small CNN trained from scratch and a
+frozen Audio Spectrogram Transformer with a trained head reach macro-F1 $0.110$ and
+$0.151$ on the parent's label against a majority baseline of $0.111$, and $0.858$ and
+$0.895$ on the expert's verdict. Since nothing but the label changes between those two
+columns, the ceiling is the label. A second controlled experiment measures what a
+careless split would have bought: a random clip-level split inflates the parent's label
+by up to $+0.084$ macro-F1 and the expert's by at most $+0.018$ --- leakage fills the
+vacuum left where there is no real signal to find.
+\end{abstract}
+
+\section{Question and contribution}
+
+Infant cry classification is a popular demonstration task: a public corpus, nine
+intuitive classes, and published accuracies above 80\%. Those accuracies are mostly an
+artefact of two things --- a majority class covering four fifths of the data, and a
+clip-level split that puts the same baby, recorded on the same phone minutes apart, on
+both sides of the boundary. This project is built to measure both.
+
+The contribution is not a better classifier. It is a measurement, in three parts:
+
+\begin{enumerate}\itemsep0.1em
+\item \textbf{The parent's reason tag is close to unpredictable} from the audio under an
+honest split: macro-F1 $0.151$ at best against a majority baseline of $0.111$, driven
+almost entirely by one of eight classes.
+\item \textbf{The same pipeline reaches $0.895$ on a different label over the same
+clips}, which rules out a broken pipeline, an inadequate encoder and insufficient
+capacity as explanations.
+\item \textbf{A careless split inflates the unlearnable task and barely touches the
+learnable one}, which is direct evidence that leakage substitutes for signal rather than
+adding to it.
+\end{enumerate}
+
+Every number below is written by a script in the repository into
+\texttt{results/}, and the report cites the file. Nothing is typed by hand.
+
+\section{Data}
+
+\subsection{Corpus}
+
+The donateacry corpus \cite{donateacry} contains recordings uploaded through the
+Donate-a-Cry Android and iOS apps, each tagged by the contributor with the suspected
+reason, plus the baby's age and sex. The filename encodes an app-instance UUID, which is
+the closest thing the corpus has to an identity for a contributor --- one phone, in
+practice one family.
+
+Of 1,128 uploads, two carry malformed names (a doubled UUID and a \texttt{.caf.caf}
+extension) and are reported rather than silently dropped; 1,126 are well formed, from
+411 app instances. The corpus is severely imbalanced: \texttt{hungry} is 742 of the 928
+clips in the final reason task, and five classes have fewer than 30 examples
+(Figure~\ref{fig:labels}).
+
+\subsection{Conversion and a deliberate band limit}
+
+Before decoding anything, the native format of every clip was measured
+(\texttt{results/01\_measure.txt}):
+
+\begin{center}\small
+\begin{tabular}{lllr}
+\toprule
+platform & codec & native rate & clips \\
+\midrule
+Android & amrnb & 8\,000\,Hz & 712 \\
+iOS & adpcm\_ima\_qt & 16\,000\,Hz & 414 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The native sample rate identifies the platform perfectly, and the platform predicts the
+label ($\chi^2 = 46.6$, $\mathrm{dof}=8$, $p = 1.8\times10^{-7}$; Figure~\ref{fig:platform}).
+A model handed 16\,kHz audio could separate Android from iOS by the empty upper band
+alone and score above chance without ever hearing a cry. Every clip is therefore band
+limited to 4\,kHz and then resampled to 16\,kHz: iOS loses the band it had, Android is
+unchanged, and the two become indistinguishable by bandwidth. The 16\,kHz output rate is
+kept only because every pretrained encoder considered for model B expects it; after the
+band limit it carries no additional information.
+
+Decoding uses PyAV (the ffmpeg libraries through a Python API) rather than an ffmpeg
+binary, so one code path produces byte-identical audio on Windows, where no system
+ffmpeg exists, and in Colab. Converting all 1,126 clips takes 35\,s on the laptop.
+
+\subsection{Exclusions}
+
+Four clips of 1,126 are shorter than 1\,s against a median of 6.96\,s --- two of them
+4\,milliseconds. All four come from \emph{one} app instance and all four carry the label
+\texttt{tired}. They are dropped, because a fixed input window would pad 4\,ms of audio
+into seconds of silence labelled ``tired'': label noise manufactured by the pipeline
+itself. The rule removes 4 clips (1,122 kept), the affected class shrinks from 58 to 54,
+and the sensitivity of the threshold at 0.5/1/2/3/5\,s is printed in
+\texttt{results/02\_eda.txt} so the choice can be checked rather than trusted. Clips
+tagged \texttt{don't know} (194, i.e.\ 17.2\% of the corpus) are excluded from the reason
+task: ``don't know'' is the absence of a label, not a cry type. That leaves \textbf{928
+clips in 8 classes}.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.48\textwidth}
+  \includegraphics[width=\linewidth]{02_label_distribution.png}
+  \caption{The parent's reason tag is dominated by one class.}
+  \label{fig:labels}
+\end{subfigure}\hfill
+\begin{subfigure}{0.48\textwidth}
+  \includegraphics[width=\linewidth]{02_platform_confound.png}
+  \caption{Platform share per class: the recording device predicts the label.}
+  \label{fig:platform}
+\end{subfigure}
+\caption{Two properties of the corpus that decide the experimental design.
+Source: \texttt{results/02\_eda.txt}.}
+\end{figure}
+
+\subsection{A second label layer, recovered}
+
+The corpus ships twice. The upload buckets hold every clip as the parents tagged it;
+a directory named \texttt{donateacry\_corpus\_cleaned\_and\_updated\_data} holds the 457
+clips a research group kept after listening to all of them. The retained files kept their
+original names, so matching filename stems recovers a label nobody published as a label:
+\textbf{did an expert accept this recording?}
+
+Three parent classes were abandoned wholesale by that group (\texttt{don't know},
+\texttt{lonely}, \texttt{scared} --- 0\% retained), so corpus-wide, ``rejected'' would
+partly mean ``belongs to a class the experts gave up on'' --- a property of the tag, not
+of the sound. Those three classes are excluded. Within the six retained classes
+acceptance runs 41--59\%, so the parent's tag does not predict the verdict. The resulting
+task is \textbf{890 clips, 457 accept / 433 reject, 374 app instances}, nearly balanced.
+
+What the label means matters for the claim: the group did not record \emph{why} a clip
+was dropped, so the verdict means ``would an expert accept this recording into a cry
+corpus'', not ``is this a cry''. It is still a property of the audio, which is all the
+comparison requires.
+
+\section{Experimental protocol}
+
+\subsection{The split is a committed file}
+
+86.9\% of clips come from an app instance that uploaded more than one, and one instance
+uploaded 25. A random clip-level split therefore trains and tests on the same baby. The
+split unit is the app instance, with scikit-learn's \texttt{StratifiedGroupKFold} \cite{sklearn} over 5 folds, and a
+random clip-level split kept alongside purely as a control.
+
+The folds are not recomputed at run time: \texttt{03b\_make\_folds.py} writes them once to
+\texttt{results/03b\_folds.csv} (and \texttt{03b\_folds\_quality.csv}) and every other
+script reads that file. The reason is empirical --- the same data and the same seed gave
+fold~0 as 604/140/184 on the laptop and 658/91/179 in Colab, because the two machines
+had different scikit-learn versions. With the folds frozen, the seed passed to a model
+varies weight initialisation and augmentation only, never the data, so seed variance and
+fold variance are separable.
+
+\texttt{check\_splits.py} reads the committed file rather than rebuilding it and asserts
+four things: fold file and manifest name the same clips; no app instance appears on two
+sides under the grouped split; every clip is test exactly once; every test fold contains
+every class. It passes on both tasks (\texttt{results/11\_check\_splits.txt}). The same
+check on the random control counts the leak: \textbf{87--107 of about 379 app instances
+appear in both training and test}.
+
+\subsection{Metric}
+
+Macro-F1 is the headline metric, with balanced accuracy beside it; plain accuracy appears
+only next to the majority baseline, to show why it is useless. Predicting
+\texttt{hungry} every time scores 79.6\% accuracy and macro-F1 $0.111$. All results are
+reported as the mean over 5 folds and 3 seeds, with the seed standard deviation and the
+fold standard deviation kept separate.
+
+\subsection{Models}
+
+\textbf{Baselines.} The majority class, and 80 MFCC summary statistics --- the mean and
+standard deviation of 20 MFCC coefficients and of their first differences --- standardised
+inside each training fold and fed to a class-weighted logistic regression. A model with no
+deep learning in it, trained on exactly the same folds.
+
+\textbf{Model A} is a small CNN of my own design over log-mel spectrograms: four
+convolutional blocks (16--32--64--64 channels by default; each is a $3\times3$
+convolution, batch norm, ReLU and a $2\times2$ max-pool), then global mean and max pooling
+concatenated, dropout, and one linear layer --- \textbf{61,432 parameters} for 8 classes.
+The input is a $64 \times 501$ log-mel patch: a fresh random 5\,s crop of the clip at every
+epoch, which is the only data augmentation in the project. Everything is implemented in PyTorch \cite{pytorch}; training uses AdamW, a cosine schedule, inverse-frequency class weights, and
+a fixed 40 epochs.
+
+\textbf{Model B} is the Audio Spectrogram Transformer \cite{ast},
+\texttt{MIT/ast-finetuned-audioset-10-10-0.4593}, pretrained on AudioSet \cite{audioset}
+--- \textbf{86,187,264 parameters, frozen} --- with a trained head on top. AST was chosen
+over a speech encoder such as wav2vec2 because an infant cry has no phonemes, while one of
+AudioSet's 527 labels is ``Baby cry, infant cry'': the encoder provably heard infant
+crying during pretraining, so a negative result from it says more than a negative result
+from an encoder that never did. The encoder is frozen because fine-tuning 86\,M parameters
+on roughly 740 training clips would measure memorisation rather than representation; a
+linear probe on frozen features is the standard protocol for asking what a pretrained
+representation already contains. The head reads \texttt{pooler\_output}, the vector AST's
+own AudioSet classifier reads, instead of inventing a pooling over the patch tokens. Two
+mismatches are accepted and stated: AST was pretrained on full-band audio and our clips
+are band limited to 4\,kHz (the leakage control wins), and AST expects 10.24\,s while our
+clips are about 7\,s (its own feature extractor pads them, as it did for short AudioSet
+clips).
+
+No model anywhere in this project selects an epoch on validation data. Within a model~A
+run, validation macro-F1 and test macro-F1 are \emph{negatively} correlated
+($r = -0.45$): picking the best validation epoch would reliably pick a worse model. Every
+run trains for a fixed number of epochs and reports the final one.
+
+\subsection{Hyperparameter search}
+
+\texttt{07\_search.py} evaluates 54 configurations on the grouped split only, with seed 0
+--- tuning on the random split would be tuning on the leak. Model A is searched over two
+slices through a common centre, learning rate $\times$ dropout and learning rate $\times$
+width, rather than a full cube; the width slice spans 15,354 to 241,122 parameters, a
+16$\times$ range, so ``the model was too small'' is testable rather than arguable. Model B
+is searched over learning rate $\times$ head (linear or MLP) $\times$ weight decay.
+
+The winner is the best mean \emph{validation} macro-F1, and its test score is the one
+reported. The best test score in the grid is printed beside it only to price the
+discipline: choosing honestly cost at most $0.014$ macro-F1 and in two of four cases cost
+nothing. Across the grid, validation and test ranks correlate at $+0.47$ to $+0.78$ --- so
+validation is informative for choosing a \emph{configuration} even though it is harmful
+for choosing an \emph{epoch}. The four winners were then re-run with three seeds on both
+splits; those are the ``tuned'' rows below.
+
+\section{Results}
+
+\begin{table}[H]
+\centering\small
+\caption{Macro-F1 on the grouped 5-fold split, mean over 3 seeds ($\pm$ seed standard
+deviation). \emph{leak} is what the random clip-level split would have added. Assembled by
+\texttt{09\_table.py} from the committed CSVs.}
+\label{tab:main}
+\begin{tabular}{lrrrrr}
+\toprule
+& \multicolumn{2}{c}{trained / frozen params} & macro-F1 & bal.\ acc & leak \\
+\midrule
+\multicolumn{6}{l}{\textbf{parent's label --- why the baby cries, 8 classes, 928 clips}}\\
+majority class & --- & --- & 0.111 & 0.125 & $-0.000$ \\
+MFCC stats $\rightarrow$ logistic regression & --- & --- & 0.093 & 0.112 & $+0.045$ \\
+A: CNN on log-mel, default & 61,432 & --- & $0.108 \pm 0.011$ & 0.147 & $+0.054$ \\
+A: CNN on log-mel, tuned & 61,432 & --- & $0.110 \pm 0.009$ & 0.144 & $+0.011$ \\
+B: frozen AST + linear probe & 6,152 & 86.2\,M & $0.093 \pm 0.001$ & 0.143 & $+0.031$ \\
+B: frozen AST + MLP head, tuned & 99,464 & 86.2\,M & $\mathbf{0.151 \pm 0.014}$ & 0.154 & $+0.084$ \\
+\midrule
+\multicolumn{6}{l}{\textbf{expert's label --- accept this recording, 2 classes, 890 clips}}\\
+majority class & --- & --- & 0.339 & 0.500 & $-0.000$ \\
+MFCC stats $\rightarrow$ logistic regression & --- & --- & 0.818 & 0.819 & $+0.011$ \\
+A: CNN on log-mel, default & 60,658 & --- & $0.863 \pm 0.002$ & 0.863 & $+0.001$ \\
+A: CNN on log-mel, tuned & 241,122 & --- & $0.858 \pm 0.005$ & 0.858 & $+0.013$ \\
+B: frozen AST + linear probe & 1,538 & 86.2\,M & $0.889 \pm 0.002$ & 0.889 & $+0.018$ \\
+B: frozen AST + MLP head, tuned & 98,690 & 86.2\,M & $\mathbf{0.895 \pm 0.002}$ & 0.895 & $+0.017$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{10_results.png}
+\caption{The whole result. Identical audio, folds, metric and code; the only difference
+between the panels is who produced the label.}
+\label{fig:results}
+\end{figure}
+
+\subsection{Experiment I --- what a careless split is worth}
+
+Every model was trained twice, once per split mode, and the difference is the
+\emph{leak} column of Table~\ref{tab:main}, plotted in Figure~\ref{fig:leak}. On the
+parent's label the random split adds $+0.031$ to $+0.084$ macro-F1; on the expert's label
+it adds at most $+0.018$, and for the default CNN essentially nothing ($+0.001$). Four of
+the five models follow that pattern; the tuned CNN on the parent's label is the exception
+($+0.011$ against $+0.013$), which is within its own fold noise.
+
+The reading is that leakage is a substitute for signal, not an addition to it. Where the
+model can genuinely learn the task, recognising the contributor adds little; where it
+cannot, recognising the contributor is all there is, and a clip-level split quietly turns
+a null result into a publishable-looking one. The largest inflation in the whole project,
+$+0.084$, belongs to the \emph{strongest} model on the \emph{weakest} label: capacity
+exploits leakage faster than it learns the task.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.84\textwidth]{10_leak.png}
+\caption{Experiment I. Macro-F1 added by a random clip-level split, per model and label.
+Source: \texttt{results/09\_results\_table.csv}.}
+\label{fig:leak}
+\end{figure}
+
+\subsection{Experiment II --- label reliability at fixed everything else}
+
+The two halves of Table~\ref{tab:main} differ in exactly one thing. The clips are the
+same recordings, the fold construction is the same code with the same group key, the
+metric is the same function, and the models are the same scripts invoked with a different
+\texttt{-{}-task}. On the parent's label the best model reaches $0.151$; on the expert's
+verdict the same model reaches $0.895$. Pretraining also only pays where there is
+something to find: AST beats MFCC statistics by $+0.071$ on the expert's label, and ties
+them at $0.093$ on the parent's.
+
+This is what turns a weak result into a measurement. A single low score is consistent with
+a bug, a bad architecture, too little data or too little compute. A low score beside
+$0.895$ from the same code on the same audio is consistent with none of those.
+
+\subsection{Is $0.151$ above $0.111$ a result?}
+
+Barely, and only in one place. Figure~\ref{fig:perclass} shows per-class F1 for the best
+model on the parent's label: $0.871$ on \texttt{hungry} ($n=742$) and $0.00$--$0.19$ on
+the other seven classes. Balanced accuracy is $0.154$ against a chance level of $0.125$.
+The fold standard deviation is $0.036$, so the standard error over five folds is about
+$0.016$ and the gap to the majority baseline is roughly two and a half standard errors;
+\textbf{no significance test was run}, and with three seeds over five correlated folds I
+would not trust one. The same configuration gains $+0.084$ from leakage, four times what
+it gains over the baseline honestly. I report it as the ceiling of what the parent's tag
+supports, not as a working classifier.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.84\textwidth]{10_per_class.png}
+\caption{Per-class F1 of the best model on the parent's label (seed 0), with support.
+Source: \texttt{results/08\_tuned\_model\_b\_reason\_per\_class\_seed0.csv}.}
+\label{fig:perclass}
+\end{figure}
+
+\subsection{Cost}
+
+\begin{table}[H]
+\centering\small
+\caption{Training and inference cost. Timings are comparable only within a machine.
+Source: \texttt{results/09\_results\_table.md}.}
+\begin{tabular}{llrrl}
+\toprule
+model & label & train s / 5 folds & inference clips/s & hardware \\
+\midrule
+A: CNN, default & reason & 242 & 1,254 & NVIDIA T550 \\
+A: CNN, default & quality & 274 & 1,048 & NVIDIA T550 \\
+A: CNN, tuned & reason & 67 & 2,262 & NVIDIA L4 \\
+A: CNN, tuned & quality & 115 & 1,673 & NVIDIA L4 \\
+B: AST + linear probe & reason & 13 & 278,411 (head only) & NVIDIA T550 \\
+B: AST + MLP, tuned & reason & 9 & 508,316 (head only) & NVIDIA L4 \\
+\midrule
+\multicolumn{5}{l}{frozen AST encoder, the real cost of model B: \textbf{1.7 clips/s}
+(T550), \textbf{26.5 clips/s} (L4)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Model B's head trains in seconds and classifies half a million cached vectors per second,
+which is a meaningless number on its own: every clip must first pass through the frozen
+86\,M-parameter encoder. Reporting the head alone would overstate model B's speed by five
+orders of magnitude, so the encoder throughput is given as its inference cost. Model A,
+at 61\,k parameters, is the only one of the two that would run on a phone.
+
+\section{Discussion}
+
+\paragraph{What the ceiling is.} The parent tags a recording with what they believe is
+wrong, usually before they have found out. The tag therefore records a hypothesis held by
+a tired adult, and the corpus README itself calls it the \emph{suspected} reason. If the
+same cry can be tagged \texttt{hungry} by one parent and \texttt{tired} by another, no
+model can separate the classes, because the classes are not separated in the data. The
+expert's verdict, in contrast, is a judgement about the recording that a second expert
+would largely reproduce --- and it is learnable to $0.895$ from the same audio.
+
+\paragraph{Threats to validity.}
+(i)~The expert's verdict is a proxy: the group did not record why a clip was rejected, so
+the label means ``acceptable recording'', and part of what the model learns may be signal
+quality rather than anything about crying. That is enough for the comparison, which only
+needs a reliable label on the same audio, but it is not a cry-classification result.
+(ii)~The two tasks cover different clip sets (928 vs 890), because the three abandoned
+classes had to be removed to break the confound; the overlap is large but the sets are not
+identical.
+(iii)~No significance test is reported anywhere, and the differences that matter to the
+conclusion are large ($0.15$ vs $0.90$), while the one that does not is small.
+(iv)~Model A sees a fresh random crop every epoch and model B sees one fixed vector per
+clip, because the encoder ran once; that asymmetry favours A on augmentation and B on
+cost.
+(v)~The 4\,kHz band limit is a mismatch for AST, which was pretrained on full-band audio.
+Removing it would let model B score on a platform fingerprint, so it stays, and model B's
+numbers should be read as a lower bound on what AST could do on unrestricted audio.
+(vi)~One corpus, one language context, self-selected contributors.
+
+\paragraph{What I would do next.} Fine-tune the AST encoder on the expert's label, where
+there is signal to fit, and check whether the parent's label moves at all --- the
+prediction is that it does not, and that the random-split inflation grows further.
+Beyond that, the useful experiment is not a bigger model but a re-labelling study: have
+two experts tag the same 200 clips with the reason and measure their agreement. That
+number is the real ceiling, and this project's results are an indirect estimate of it.
+
+\section{Reproducibility and AI use}
+
+The repository is \url{https://github.com/igsterious/7deep-2026}. Every figure and every
+number in this report is produced by a numbered script into \texttt{results/}, and the
+README lists the commands in order. The fold files are committed, so a re-run scores on
+byte-identical splits; \texttt{03b\_make\_folds.py} is deliberately excluded from the
+reproduction list because re-running it would make earlier numbers incomparable. The audio
+is not redistributed: the corpus is public under ODbL \cite{donateacry}.
+
+This report and the code were written with AI assistance (Claude Code) in a
+pair-programming loop. The dataset choice, the exclusion rules, the experimental design
+and the interpretation of every result are mine, and were recorded with their reasoning in
+\texttt{DECISIONS.md} as they were taken --- 22 numbered entries, each with the question an
+examiner would ask. The assistant wrote most of the script code against those decisions
+and is credited with a \texttt{Co-Authored-By} trailer on the commits it contributed to.
+No number in the repository is typed by hand.
+
+\begin{thebibliography}{9}\small
+\bibitem{donateacry} G. Veres et al., \emph{donateacry-corpus}.
+\url{https://github.com/gveres/donateacry-corpus}. Open Database License (ODbL) 1.0.
+\bibitem{ast} Y. Gong, Y.-A. Chung, J. Glass. \emph{AST: Audio Spectrogram Transformer}.
+Interspeech, 2021.
+\bibitem{audioset} J. F. Gemmeke et al. \emph{Audio Set: An ontology and human-labeled
+dataset for audio events}. ICASSP, 2017.
+\bibitem{sklearn} F. Pedregosa et al. \emph{Scikit-learn: Machine Learning in Python}.
+JMLR 12, 2011.
+\bibitem{pytorch} A. Paszke et al. \emph{PyTorch: An Imperative Style, High-Performance
+Deep Learning Library}. NeurIPS, 2019.
+\end{thebibliography}
+
+\end{document}
