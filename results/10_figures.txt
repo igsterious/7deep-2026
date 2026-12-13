@@ -1,0 +1,10 @@
+Figures written from committed result files only.
+
+sources:
+  results/09_results_table.csv
+  results/08_tuned_model_b_reason_per_class_seed0.csv
+
+written:
+  results/figures/10_results.png
+  results/figures/10_leak.png
+  results/figures/10_per_class.png

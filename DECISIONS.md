@@ -527,6 +527,87 @@ parent's label does not carry the information.
 
 ---
 
+## D21 — The search tunes on validation only, in two slices, and prices the discipline
+**DECIDED** · 2026-12-12 · Igor
+
+`scripts/07_search.py` runs 54 configurations — model A over lr x dropout and
+lr x width (15 after de-duplicating the shared centre cell), model B over
+lr x head x weight decay (12) — on **both labels**, grouped split only, seed 0.
+The winner is the **best mean validation macro-F1**. Its test score is then the
+reported one, and the best test score in the grid is printed next to it purely to
+show what the discipline cost.
+
+**Why slices and not a cube.** A full lr x dropout x width cube is 27 runs per label
+for model A alone, and at ~70 s a run on an L4 that is an hour spent to move a number
+by less than its own seed noise. Two slices through a common centre answer the two
+questions that matter — *is the learning rate wrong?* and *is the model too small?* —
+and the width slice spans 15,354 to 241,122 parameters, a 16x range, so
+"your model was too small" is testable rather than arguable.
+
+**Why validation only, and why that is not obvious.** The epoch-level finding from
+model A was that validation score is *negatively* correlated with test score within a
+run (r = -0.45), which is why no model anywhere in this project selects an epoch. At
+the **configuration** level the opposite holds: rank correlation between validation and
+test across the grid is **+0.47 to +0.78**. So validation is noise for picking a moment
+and informative for picking a setting, and the search uses it only for the second.
+
+**Cost of honesty**, chosen test minus best test in the grid: +0.000 (quality/A),
+-0.003 (quality/B), -0.014 (reason/A), +0.000 (reason/B). Picking on validation cost
+at most 0.014 macro-F1 — less than the seed spread — which is the number to quote if
+anyone suggests the honest protocol is expensive.
+
+**Why tuning on the grouped split only.** The random split is the leakage control, not
+a condition to optimise. Tuning there would be tuning on the leak.
+
+**The four winners**, re-run with three seeds as `08_tuned_*`:
+A/reason lr 1e-4, dropout 0.5, width 16-32-64-64 · A/quality lr 1e-3, dropout 0.3,
+width 32-64-128-128 · B/reason lr 1e-3, MLP head, wd 0.01 · B/quality lr 3e-4, MLP head,
+wd 0.01.
+
+**Defence.** *How do you know you didn't tune on the test set?* The script prints the
+test score of every configuration and the one it chose; the chosen one is not the best.
+
+**Evidence.** `results/07_search.txt`, `results/07_search.csv`, `results/08_tuned_*`
+
+---
+
+## D22 — The tuned model clears the baseline on the parent's label, and that changes the wording, not the thesis
+**DECIDED** · 2026-12-12 · Igor
+
+The best configuration found by the search — frozen AST + a 99,464-parameter MLP head —
+scores **0.151 ± 0.014 macro-F1** on the parent's reason label against a majority
+baseline of 0.111. Every earlier model sat on the baseline (A 0.108, probe 0.093). The
+claim "the reason task is at chance" is therefore too strong and has been changed
+everywhere to **"barely above the baseline, and only on one class"**.
+
+**Why it is not a result worth celebrating.** Three readings of the same run:
+
+1. **Per class.** F1 is 0.871 on `hu` (n=742) and 0.00-0.19 on the other seven.
+   Balanced accuracy is 0.154 against a chance level of 0.125. The model has learned
+   to say "hungry" well and nothing else.
+2. **Against its own noise.** Fold sd is 0.036, so the standard error over 5 folds is
+   about 0.016 and the gap to the baseline is 0.040 — roughly 2.5 standard errors, with
+   **no significance test run**. It is a trace, reported as a trace.
+3. **Against the leak.** This row has the **largest random-split inflation in the whole
+   project, +0.084**. The same capacity that found a little signal found a lot more
+   contributor identity. Capacity exploits leakage faster than it learns the task.
+
+**What it does not change.** On identical audio, identical folds, identical metric and
+identical code, the same model scores **0.895 on the expert's label and 0.151 on the
+parent's**. The pipeline is not broken, the encoder is not inadequate, and more capacity
+is not the missing ingredient. The limit is the label.
+
+**Defence.** *Isn't 0.151 above 0.111 a positive result?* It is above the baseline by
+about two and a half standard errors on one of eight classes, and the same change in
+capacity bought +0.084 of pure leakage under a careless split. I report it as the
+ceiling of what the parent's tag supports, not as a working classifier.
+
+**Evidence.** `results/09_results_table.md`,
+`results/08_tuned_model_b_reason_per_class_seed0.csv`,
+`results/figures/10_per_class.png`
+
+---
+
 ## Licence
 ODbL: attribution in README and report. The corpus README asks users to notify
 `hello@newparentsapps.com` — drafted, not sent. Sending is Igor's call.

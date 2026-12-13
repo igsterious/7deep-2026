@@ -1,33 +1,54 @@
 # Why is the baby crying? Infant cry audio, labels and leakage
 
-Semester project for the Deep Learning course (7DEEP, 2026). **Work in progress** — defence 14 December 2026.
+Semester project for the Deep Learning course (7DEEP, 2026). Defence 14 December 2026.
 
-**Question.** Can the reason an infant is crying be predicted from the audio alone — and if not, is the limit in the model or in the labels?
+**Question.** Can the reason an infant is crying be predicted from the audio alone — and
+if not, is the limit in the model or in the labels?
 
-**One task: why the baby is crying** (8 classes, 1,122 clips). Nothing else is predicted
-— a parent already knows their baby's age and sex, so those are not problems worth
-solving.
+**Answer.** The limit is in the labels. The same code, on the same clips, with the same
+folds and the same metric, scores **0.151** macro-F1 on the parent's reason tag and
+**0.895** on an expert's accept/reject verdict.
 
-Three models on identical audio, folds and metric, plus two controls that say what a
-score means:
+![results](results/figures/10_results.png)
+
+## The design
+
+Two labels over **identical audio**, so that the only thing that differs between the two
+columns is who produced the label:
+
+| label | classes | clips | majority macro-F1 | who labelled it |
+|---|---|---|---|---|
+| **reason** — why the baby cries | 8 | 1,122 | 0.111 | the parent, in the app, as a guess |
+| **quality** — accept this recording | 2 | 890 | 0.339 | the KTH research group, by listening |
+
+The second label is not shipped as a label: it is recovered by matching filenames against
+the cleaned subset the researchers published (`scripts/02b_kth_label.py`, decision D20).
+
+Four models and two reference rows on both labels:
 
 | row | role |
 |---|---|
-| majority class | the score to beat: predict "hungry" always |
-| MFCC statistics → logistic regression | baseline — a model with no deep learning in it |
-| model A: small CNN on log-mel, trained from scratch | own design, 61,432 parameters |
-| model B: frozen AST encoder + linear probe | pretrained, 86.2 M frozen / 6,152 trained |
-| grouped split vs random split | the leakage control — the gap between the columns is the measurement |
+| majority class | the score to beat |
+| MFCC statistics → logistic regression | baseline — no deep learning in it |
+| model A: small CNN on log-mel, from scratch | own design, 61,432 parameters |
+| model B: frozen AST encoder + trained head | pretrained, 86,187,264 frozen |
+| grouped split vs random split | the leakage control — **the gap is the measurement** |
 
-The split unit is the app instance, not the clip: the same baby on the same phone must
-never sit on both sides. The folds are a committed file, `results/03b_folds.csv`, not a
-function call.
+The split unit is the app instance, never the clip: the same baby on the same phone must
+not sit on both sides. The folds are a committed file (`results/03b_folds.csv`), not a
+function call, because `StratifiedGroupKFold` gave different splits on two machines (D18).
 
-Every design decision and its reason: [DECISIONS.md](DECISIONS.md). Schedule and requirement checklist: [PLAN.md](PLAN.md).
+Every design decision and the question an examiner would ask about it:
+[DECISIONS.md](DECISIONS.md). Requirement checklist: [PLAN.md](PLAN.md).
+Every number in the report: [results/09_results_table.md](results/09_results_table.md).
 
 ## Data
 
-[donateacry corpus](https://github.com/gveres/donateacry-corpus) — infant cries uploaded through the Donate-a-cry mobile apps and tagged by the contributors themselves. Made available under the [Open Database License (ODbL) 1.0](http://opendatacommons.org/licenses/odbl/1.0/); individual contents under the [Database Contents License (DbCL) 1.0](http://opendatacommons.org/licenses/dbcl/1.0/). The audio is not redistributed in this repository.
+[donateacry corpus](https://github.com/gveres/donateacry-corpus) — infant cries uploaded
+through the Donate-a-cry mobile apps and tagged by the contributors themselves. Published
+under the [Open Database License (ODbL) 1.0](http://opendatacommons.org/licenses/odbl/1.0/);
+contents under the [Database Contents License (DbCL) 1.0](http://opendatacommons.org/licenses/dbcl/1.0/).
+The audio is not redistributed here.
 
 ## Reproduce
 
@@ -37,33 +58,73 @@ pip install torch torchaudio numpy pandas scikit-learn soundfile av matplotlib t
 git clone https://github.com/gveres/donateacry-corpus.git
 mkdir -p data
 cp -r donateacry-corpus/donateacry-*-upload-bucket donateacry-corpus/donateacry_corpus_cleaned_and_updated_data data/
+```
 
-python -I scripts/00_inspect_corpus.py data                                     # corpus facts
-python -I scripts/01_convert_audio.py data data/wav16k results/01_manifest.csv  # PyAV, no ffmpeg needed
-python -I scripts/02_eda.py results/01_manifest.csv results figures            # drops, confounds, figures
+Steps run in order; every one writes into `results/` and nothing is typed by hand.
+
+```bash
+# 0-2  corpus facts, conversion to 16 kHz mono WAV (PyAV, no system ffmpeg), EDA
+python -I scripts/00_inspect_corpus.py data
+python -I scripts/01_convert_audio.py data data/wav16k results/01_manifest.csv
+python -I scripts/02_eda.py results/01_manifest.csv results results/figures
+python -I scripts/02b_kth_label.py results/01_manifest_kept.csv data results
+
+# 3    log-mel + MFCC statistics cache; verify the committed folds
 python -I scripts/03_features.py results/01_manifest_kept.csv cache/features.npz
-python -I scripts/check_splits.py results/01_manifest_kept.csv results/03b_folds.csv
-python -I scripts/04_baseline.py  results/01_manifest_kept.csv cache/features.npz results/03b_folds.csv results
-python -I scripts/05_model_a.py   results/01_manifest_kept.csv cache/features.npz results/03b_folds.csv results     --splits grouped random --seeds 0 1 2 --epochs 40 --lr 3e-4
+python -I scripts/check_splits.py reason  results/01_manifest_kept.csv    results/03b_folds.csv
+python -I scripts/check_splits.py quality results/02b_manifest_quality.csv results/03b_folds_quality.csv
+
+# 4    baselines, both labels
+python -I scripts/04_baseline.py results/01_manifest_kept.csv     cache/features.npz results/03b_folds.csv         results reason  04_baseline
+python -I scripts/04_baseline.py results/02b_manifest_quality.csv cache/features.npz results/03b_folds_quality.csv results quality 04_baseline_quality
+
+# 5    model A, both labels, 3 seeds, both splits
+python -I scripts/05_model_a.py results/01_manifest_kept.csv     cache/features.npz results/03b_folds.csv         results --task reason  --tag 05_model_a_final --splits grouped random --seeds 0 1 2
+python -I scripts/05_model_a.py results/02b_manifest_quality.csv cache/features.npz results/03b_folds_quality.csv results --task quality --tag 05_model_a_quality --splits grouped random --seeds 0 1 2
+
+# 6    model B: run the frozen encoder once, then train heads on the cached vectors
 python -I scripts/06a_embed_ast.py results/01_manifest_kept.csv cache/ast_pad.npz --fill pad
-python -I scripts/06_model_b.py   results/01_manifest_kept.csv cache/ast_pad.npz results/03b_folds.csv results     --splits grouped random --seeds 0 1 2
+python -I scripts/06_model_b.py results/01_manifest_kept.csv     cache/ast_pad.npz results/03b_folds.csv         results --task reason  --splits grouped random --seeds 0 1 2
+python -I scripts/06_model_b.py results/02b_manifest_quality.csv cache/ast_pad.npz results/03b_folds_quality.csv results --task quality --splits grouped random --seeds 0 1 2
+
+# 7-10 hyperparameter search, the winners re-run with 3 seeds, the table, the figures
+python -I scripts/07_search.py results cache/features.npz cache/ast_pad.npz
+python -I scripts/09_table.py results
+python -I scripts/10_figures.py results results/figures
 ```
 
 `scripts/03b_make_folds.py` is **not** in that list on purpose: it rewrites the committed
-folds, and re-running it would make earlier numbers incomparable (see D18). Run
-`check_splits.py` instead, which verifies the committed file.
+folds, and re-running it would make every earlier number incomparable (D18). Run
+`check_splits.py`, which reads the committed file instead of rebuilding it.
+
+`notebooks/colab_runner.ipynb` runs the same scripts on a Colab GPU; it clones this
+repository and changes nothing about them.
+
+## What it costs
+
+Measured in `results/09_results_table.md`. Model A trains 5 folds in 67–274 s. Model B's
+head trains in 8–26 s, but the frozen AST encoder has to see every clip once first:
+**1.7 clips/s** on an NVIDIA T550, **26.5 clips/s** on an L4. That encoder pass, not the
+head, is model B's real inference cost.
 
 ## Layout
 
 ```
-scripts/   numbered pipeline steps, run in order
-src/       shared code: data loading, models, metrics
-results/   every number the report cites, written by a script
-figures/   every figure the report shows
-report/    LaTeX source
-data/      not tracked — see Reproduce
+scripts/        numbered pipeline steps, run in order
+src/            shared code: data loading, models, metrics
+results/        every number the report cites, written by a script
+results/figures/ every figure the report shows
+report/         LaTeX source for the report and the slides
+notebooks/      thin Colab runner around the same scripts
+data/           not tracked — see Reproduce
 ```
 
 ## AI use
 
-Written with AI assistance (Claude); those commits carry a `Co-Authored-By` trailer. Every number is produced by a script in this repository and can be recomputed from the public corpus.
+Written with AI assistance (Claude Code) in a pair-programming loop: the design decisions,
+the dataset choice, the exclusion rules and the interpretation of every result are the
+author's, recorded with their reasoning in [DECISIONS.md](DECISIONS.md) as they were made.
+Claude wrote most of the script code to those decisions, and is credited by a
+`Co-Authored-By` trailer on the commits it contributed to. No number in this repository is
+written by hand: each one is produced by a script here and can be recomputed from the
+public corpus.
