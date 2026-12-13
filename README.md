@@ -115,6 +115,16 @@ head trains in 8–26 s, but the frozen AST encoder has to see every clip once f
 **1.7 clips/s** on an NVIDIA T550, **26.5 clips/s** on an L4. That encoder pass, not the
 head, is model B's real inference cost.
 
+## Start here
+
+**[`defence.ipynb`](defence.ipynb) is the whole project in one file.** It loads the cached
+spectrograms, defines the CNN, trains it on the parent's label, trains the identical model
+on the expert's label, and plots the two scores side by side. Two minutes on a laptop GPU,
+nothing imported from the rest of the repository.
+
+The files below are that same code with the loops put back in: 5 folds, 3 seeds, 2 splits,
+4 models, and the leakage control.
+
 ## Where the code is
 
 All of it is in `scripts/` --- 15 files, 3,410 lines, numbered in the order they run.

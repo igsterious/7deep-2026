@@ -2,6 +2,30 @@
 
 One page. Everything here comes from `results/09_results_table.md`.
 
+## Walking them through `defence.ipynb` (10 minutes)
+
+One sentence per section: what the code does, and why it is that way.
+
+| § | what the code does | why — the sentence to say |
+|---|---|---|
+| 1 | loads cached log-mel spectrograms and the committed fold file | "A sound becomes a 64 × 501 image, so from here it is an ordinary image CNN. The split is a file, not a function call, because the same seed gave different splits on my laptop and in Colab." |
+| 1 | prints class counts | "`hungry` is 742 of 928 clips. That is why accuracy is useless here." |
+| 2 | `conv_block` and `class CryCNN` | "Four blocks of conv → BatchNorm → ReLU → max-pool. 61,432 parameters, small on purpose: 604 training clips." |
+| 2 | the head: `cat([mean, peak])` | "Mean **and** max pooling. A cry is a short event inside a longer recording, so the loudest moment carries what the average throws away. This is the one choice that is mine rather than standard." |
+| 3 | `CryClips.__getitem__` | "Random 5 s window while training — that is the augmentation; centre window when testing, so the score does not wobble. Short clips are tiled, not zero-padded: on a dB scale 0 is the loudest value, not silence." |
+| 4 | `train_one_epoch` | "`zero_grad`, `backward`, `step` — the three lines from the course. The only addition is inverse-frequency class weights, or the network just answers `hungry` every time." |
+| 5 | `evaluate` | "`model.eval()` and `no_grad()`. The metric is macro-F1: every class counts the same. Always saying `hungry` gives 0.796 accuracy and 0.111 macro-F1." |
+| 6 | the training run | "40 epochs, fixed. I never pick the best validation epoch — I measured it, and validation correlates −0.45 with test inside a run. The test set is touched once." |
+| 7 | confusion matrix | "The weights stop it answering `hu` every time, but the guesses are not right. No sensible confusions, the way a digit classifier confuses 4 and 9." |
+| 8 | the same call, the other fold file | "Same spectrograms, same class, same loop. One word changes. 0.86 instead of 0.11 — so the network is fine and the label is the problem." |
+| 9.1 | no class weights | "Nearly balanced labels, so it barely matters here. On the parent's label it is what stops the collapse to `hungry`." |
+| 9.2 | wider network | "Four times the parameters. If capacity were the limit, this is where it would show." |
+| 9.3 | random split | "The split most papers on this corpus use. The same phone lands on both sides and the score goes up — the network recognises the baby, not the cry." |
+
+**If you are asked to change something live:** `EPOCHS`, `LR` and `channels` are arguments
+of `train_model(...)` at the top of section 6. `train_model("results/03b_folds.csv", "test",
+epochs=5)` runs in well under a minute.
+
 ## The story in five sentences
 
 1. Parents tag their own recording with **why** they think the baby is crying — a guess,
