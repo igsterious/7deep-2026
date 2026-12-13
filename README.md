@@ -115,16 +115,43 @@ head trains in 8–26 s, but the frozen AST encoder has to see every clip once f
 **1.7 clips/s** on an NVIDIA T550, **26.5 clips/s** on an L4. That encoder pass, not the
 head, is model B's real inference cost.
 
+## Where the code is
+
+All of it is in `scripts/` --- 15 files, 3,410 lines, numbered in the order they run.
+There is no hidden framework and no notebook holding project logic.
+
+| file | lines | what it does |
+|---|---:|---|
+| `common.py` | 229 | the shared parts: task definitions, fold loading, metrics |
+| `00_inspect_corpus.py` | 272 | corpus facts before anything is decoded |
+| `01_convert_audio.py` | 318 | PyAV decode, 4 kHz band limit, 16 kHz mono WAV |
+| `02_eda.py` | 261 | exclusion rule, class balance, the platform confound |
+| `02b_kth_label.py` | 121 | recovers the expert's accept/reject label by filename match |
+| `03_features.py` | 144 | log-mel + MFCC statistics cache |
+| `03b_make_folds.py` | 141 | builds the committed fold files — **run once, never again** |
+| `check_splits.py` | 122 | proves the committed folds leak nothing |
+| `04_baseline.py` | 219 | majority class and MFCC → logistic regression |
+| `05_model_a.py` | 416 | **model A**: the CNN, trained from scratch |
+| `06a_embed_ast.py` | 182 | runs the frozen AST encoder once, caches the vectors |
+| `06_model_b.py` | 271 | **model B**: the head trained on those vectors |
+| `07_search.py` | 327 | the 54-configuration search, selection on validation only |
+| `09_table.py` | 244 | assembles the one results table from the committed CSVs |
+| `10_figures.py` | 143 | the report's figures, from the same CSVs |
+
+`notebooks/colab_runner.ipynb` contains **no project logic on purpose**: it clones this
+repository into Colab and calls the scripts above unchanged, so there is exactly one
+version of the code and *"it only runs in my Colab"* is never the answer (D12).
+
 ## Layout
 
 ```
-scripts/        numbered pipeline steps, run in order
-src/            shared code: data loading, models, metrics
-results/        every number the report cites, written by a script
+scripts/         the whole pipeline, numbered, run in order
+results/         every number the report cites, written by a script
 results/figures/ every figure the report shows
-report/         LaTeX source for the report and the slides
-notebooks/      thin Colab runner around the same scripts
-data/           not tracked — see Reproduce
+report/          LaTeX source for the report and the slides
+docs/            defence cheat sheet
+notebooks/       thin Colab runner around the same scripts
+data/            not tracked — see Reproduce
 ```
 
 ## AI use
