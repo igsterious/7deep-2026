@@ -97,6 +97,21 @@ so a bias there would be redundant.
 `scripts/03_features.py`, cached once. The CNN only ever sees the finished tensor. Say
 *spectrogram*, never *audiogram* (that is a hearing test).
 
+### If a live run prints something above 0.111 on the parent's label
+
+It can. The identical notebook, same seed, same fold gave **0.086 on a Colab L4 and 0.170
+on the laptop** — GPU-level numerical differences compound over 40 epochs, and on a task
+with no signal the endpoint wanders. The expert's label was stable: 0.853 and 0.860.
+
+**That is the answer, not an excuse:** a single fold on a single seed means nothing here,
+which is exactly why the study reports **5 folds × 3 seeds with the standard deviations
+separated** (0.108 ± 0.011 seed, fold sd 0.028). If a live number looks high, point at the
+per-class F1 underneath it — one class works, seven are at zero — and at balanced accuracy
+against chance.
+
+Run the demo from the **executed Colab notebook**. The laptop took 103 minutes for the first
+run; the L4 takes 20 seconds.
+
 ## The story in five sentences
 
 1. Parents tag their own recording with **why** they think the baby is crying — a guess,
