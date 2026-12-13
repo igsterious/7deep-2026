@@ -25,23 +25,52 @@
 \begin{frame}\titlepage\end{frame}
 
 % ---------------------------------------------------------------- 1
-\begin{frame}{The task}
+\begin{frame}{The dataset was chosen for its problems}
 \textbf{donateacry}: 1{,}122 recordings of crying babies, uploaded by parents through a
-phone app. Each parent tagged \textbf{why} --- hungry, tired, belly pain, needs burping,
-discomfort, cold/hot, lonely, scared.
+phone app. Each parent tagged \textbf{why} --- a guess, made before they found out.
 
-\vspace{0.8em}
-Sound $\rightarrow$ \textbf{log-mel spectrogram} (64 bands, 10\,ms frames) $\rightarrow$ an
-ordinary image CNN.
+\vspace{0.5em}
+The brief asked for data with real problems. This corpus has five of them at once:
 
-\vspace{0.8em}
-Two facts that shape everything:
+\vspace{0.4em}
+\begin{columns}
+\begin{column}{0.46\textwidth}
+\small
+\begin{tabular}{lr}
+\toprule
+class & clips \\
+\midrule
+\texttt{hu} hungry & \textbf{742} \\
+\texttt{ti} tired & 54 \\
+\texttt{dc} discomfort & 38 \\
+\texttt{bp} belly pain & 27 \\
+\texttt{lo} lonely & 23 \\
+\texttt{bu} needs burping & 17 \\
+\texttt{sc} scared & 15 \\
+\texttt{ch} cold or hot & 12 \\
+\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.52\textwidth}
+\small
 \begin{itemize}
-  \item \texttt{hungry} is \textbf{742 of 928} clips --- always answering ``hungry'' gives
-        \textbf{79.6\,\% accuracy}. So: macro-F1, never accuracy.
-  \item \textbf{86.9\,\%} of clips come from a phone that uploaded more than one. Split per
-        clip and the network recognises the baby, not the cry.
+  \item \textbf{Massive class imbalance} --- 80\,\% is one class, five classes have under
+        30 examples. Always answering ``hungry'' scores \textbf{79.6\,\% accuracy}.
+  \item \textbf{Self-reported labels} --- the corpus README calls it the \emph{suspected}
+        reason.
+  \item \textbf{A grouping unit that leaks} --- 86.9\,\% of clips share a phone with
+        another clip.
+  \item \textbf{Device heterogeneity} --- Android 8\,kHz, iOS 16\,kHz, and the platform
+        predicts the label.
+  \item \textbf{Very little data} --- 52 minutes of audio in total.
 \end{itemize}
+\end{column}
+\end{columns}
+
+\vspace{0.5em}
+Each one forced a design decision: \textbf{macro-F1} instead of accuracy, \textbf{class
+weights} in the loss, a \textbf{grouped split}, a \textbf{4\,kHz band limit}, and a
+\textbf{small network}.
 \end{frame}
 
 % ---------------------------------------------------------------- 2
