@@ -26,6 +26,19 @@ One sentence per section: what the code does, and why it is that way.
 of `train_model(...)` at the top of section 6. `train_model("results/03b_folds.csv", "test",
 epochs=5)` runs in well under a minute.
 
+**The numbers the notebook prints live** (one fold, one seed, L4, ~2 minutes) and how they
+relate to the committed study (5 folds × 3 seeds):
+
+| run | notebook, fold 0 | committed study | say |
+|---|---:|---:|---|
+| parent's label | 0.086 | 0.108 ± 0.011 | "one fold; fold sd is 0.028, so this is the same result" |
+| expert's label | 0.853 | 0.863 ± 0.002 | "same" |
+| expert, no class weights | 0.842 | — | "nearly balanced labels, so weights barely matter here" |
+| expert, 4× wider net | 0.854 | — | "capacity is not the limit" |
+| parent, random split | 0.157 vs 0.086 | +0.054 in the full study | "+0.071 from 87 shared phones — the leak, live" |
+
+An untrained network scores 0.025, and the majority baseline is 0.111 — both worth pointing at.
+
 ## The story in five sentences
 
 1. Parents tag their own recording with **why** they think the baby is crying — a guess,
