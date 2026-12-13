@@ -143,6 +143,28 @@ against chance.
 Run the demo from the **executed Colab notebook**. The laptop took 103 minutes for the first
 run; the L4 takes 20 seconds.
 
+## What F1 is made of
+
+**Precision** — of the clips the model *called* `tired`, how many really were tired?
+**Recall** — of the clips that really *were* tired, how many did it find?
+**F1** = the harmonic mean of the two: `2PR / (P+R)`.
+
+Harmonic, not ordinary, because it punishes a lopsided model: call everything "tired" and
+recall is 1.0 while precision is near 0 — an ordinary average says 0.5, F1 says almost 0.
+
+**macro-F1** — F1 per class, then a plain average; eight classes, each worth 1/8.
+**weighted F1** — the same per-class F1s averaged by class size.
+
+`hungry` is 742 of 928 clips and its F1 is 0.871, so weighted F1 would be mostly that one
+number: a healthy-looking score for a model that fails on seven classes out of eight.
+**Weighted F1 is accuracy wearing a disguise.**
+
+> "Macro-F1 asks whether the model works for every class; weighted F1 asks whether it works
+> for most clips — and in this dataset most clips are one class."
+
+**Balanced accuracy**, printed beside it, is the mean per-class recall: chance is 1/8 = 0.125
+for the parent's label, 0.5 for the expert's.
+
 ## The story in five sentences
 
 1. Parents tag their own recording with **why** they think the baby is crying — a guess,
