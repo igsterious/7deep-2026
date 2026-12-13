@@ -39,6 +39,64 @@ relate to the committed study (5 folds × 3 seeds):
 
 An untrained network scores 0.025, and the majority baseline is 0.111 — both worth pointing at.
 
+## Tensor shapes — know these cold
+
+**What the Dataset returns vs what the model gets.** `__getitem__` returns **3 axes** per
+clip; the DataLoader adds the 4th when it stacks a batch. Nobody writes the batch axis by
+hand.
+
+```python
+return torch.from_numpy(crop).unsqueeze(0), int(self.y[i])   # (1, 64, 501) per clip
+#                             ^^^^^^^^^^^^ adds the CHANNEL axis, not the batch axis
+```
+
+```
+one batch: torch.Size([32, 1, 64, 501])     <- the DataLoader stacked 32 of them
+```
+
+`Conv2d` wants `(batch, channels, height, width)`. The trap: `unsqueeze(0)` here adds
+**channels**; the identical-looking `model(x.unsqueeze(0))` elsewhere adds **batch**. Same
+call, different axis, different place.
+
+**The input axes:**
+
+| axis | value | meaning |
+|---|---|---|
+| 0 | 32 | batch — 32 clips at once |
+| 1 | 1 | channels — one, like a greyscale image |
+| 2 | 64 | **frequency** — 64 mel bands |
+| 3 | 501 | **time** — 501 frames at 10 ms = 5.0 s |
+
+**Through the network** (`padding=1` keeps the size, `MaxPool2d(2)` halves both axes):
+
+```
+input          (32,  1, 64, 501)
+block 1 ->     (32, 16, 32, 250)
+block 2 ->     (32, 32, 16, 125)
+block 3 ->     (32, 64,  8,  62)
+block 4 ->     (32, 64,  4,  31)
+mean  ->       (32, 64)        average over the whole 4x31 map
+amax  ->       (32, 64)        the single strongest response
+cat   ->       (32, 128)
+head  ->       (32, 8)         one score per class
+```
+
+**Where 61,432 parameters come from:**
+
+```
+conv1   1x16x3x3 =    144      BatchNorms  2x(16+32+64+64) =   352
+conv2  16x32x3x3 =  4,608      head        128x8 + 8       = 1,032
+conv3  32x64x3x3 = 18,432
+conv4  64x64x3x3 = 36,864      total                        61,432
+```
+
+No bias in the convolutions (`bias=False`): the BatchNorm straight after has its own shift,
+so a bias there would be redundant.
+
+**And the preprocessing is not the network's job.** Sound becomes a log-mel spectrogram in
+`scripts/03_features.py`, cached once. The CNN only ever sees the finished tensor. Say
+*spectrogram*, never *audiogram* (that is a hearing test).
+
 ## The story in five sentences
 
 1. Parents tag their own recording with **why** they think the baby is crying — a guess,
